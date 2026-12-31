@@ -1,0 +1,12 @@
+name: Check FPL access
+on: { push: { branches: [check-fpl-access] } }
+permissions: { contents: read }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: |
+          for p in bootstrap-static/ entry/1/event/18/picks/ entry/1/history/ entry/1/transfers/; do
+            curl -s -o /tmp/o -m 30 -w "$p %{http_code} %{size_download} bytes\n" -A 'Mozilla/5.0' "https://fantasy.premierleague.com/api/$p" || echo "$p failed"
+          done
