@@ -1,0 +1,11 @@
+/* Offline support. V is stamped with the commit on every deploy, so each version of the app is cached whole and never mixed with another. */
+const V = 'fe-dev', SHELL = ['./', 'index.html', 'app.css', 'engine.js', 'analysis.js', 'ui.js', 'coach.js', 'app.js', 'more.js', 'main.js', 'worker.js', 'manifest.webmanifest', 'icon-192.png', 'icon-180.png'], DATA = 'fe-data';
+self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => skipWaiting())));
+self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('fe-') && x !== V && x !== DATA).map(x => caches.delete(x)))).then(() => clients.claim())));
+self.addEventListener('fetch', e => {
+  const u = new URL(e.request.url); if (e.request.method !== 'GET' || u.pathname.includes('/api/')) return;
+  /* forecasts: newest first, last good copy when offline */
+  if (/\/(data|hist|my-team)\.json$/.test(u.pathname) && u.origin === location.origin) return e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => { if (r.ok) { const c = r.clone(); e.waitUntil(caches.open(DATA).then(k => k.put(e.request, c))); } return r; }).catch(() => caches.match(e.request).then(r => r || Response.error())));
+  if (u.origin === location.origin) return e.respondWith(caches.open(V).then(c => c.match(e.request, { ignoreSearch: true })).then(h => h || fetch(e.request)));
+  if (/fonts\.(googleapis|gstatic)\.com$/.test(u.hostname)) e.respondWith(caches.match(e.request).then(h => h || fetch(e.request).then(r => { const c = r.clone(); e.waitUntil(caches.open(DATA).then(k => k.put(e.request, c))); return r; })));
+});

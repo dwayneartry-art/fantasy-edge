@@ -1,0 +1,4 @@
+// Does a wider search still find better plans? Compares the shipped settings with a much wider beam on random legal squads.
+const fs=require('fs'),FE=require('../app/engine.js'),D=JSON.parse(fs.readFileSync(__dirname+'/../app/data.json'));FE.init(D);const R=FE.rng(9);let g=[],ms=0;
+for(let k=0;k<8;k++){let ids;do{const c={};ids=[];for(const[p,n]of[[1,2],[2,5],[3,5],[4,3]]){const w=FE.byPos[p].filter(x=>x.ps>.6&&x.own>.4);while(ids.filter(i=>FE.P[i].p===p).length<n){const q=w[R()*w.length|0];if(!ids.includes(q.id))ids.push(q.id)}}}while(FE.validSquad(ids).length||ids.reduce((s,i)=>s+FE.P[i].cost,0)>1000);const bank=Math.min(30,1000-ids.reduce((s,i)=>s+FE.P[i].cost,0)),o={ids,bank,ft:2,H:5,maxHit:0,n0:2,maxT:2,buy:{}};let t=Date.now();const a=FE.plan(o);ms+=Date.now()-t;const b=FE.plan({...o,beam:150,K:18,first:120});g.push(b.rank-a.rank)}
+console.log('ms per plan',(ms/8).toFixed(0),'points missed vs very wide search',g.map(x=>x.toFixed(2)).join(' '));

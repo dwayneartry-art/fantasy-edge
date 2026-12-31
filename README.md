@@ -1,1 +1,50 @@
-# fantasy-edge
+# Fantasy Edge AI
+
+A phone-first Fantasy Premier League companion. It forecasts every player's points, imports your squad, and works out transfers, captain, line-up and chips for the money you actually have. The numbers come from a tested statistical model. Claude only explains them.
+
+Unofficial. Not connected to the Premier League or FPL. It never changes your FPL team.
+
+## What is in here
+
+| Folder | Contents |
+|---|---|
+| `app/` | The whole app: plain HTML, CSS and JavaScript, no build step |
+| `functions/api/` | Three small server functions: FPL import, Coach, status |
+| `pipeline/` | Python and Node scripts that download data, build forecasts and test them |
+| `forecasts/` | A dated copy of every forecast made before a deadline |
+| `test/` | Acceptance, server, optimiser and browser tests |
+| `docs/` | Research, data audit, model, architecture and checklist |
+
+## Where it runs
+
+GitHub Pages serves the app free from a public repository. `.github/workflows/app.yml` publishes every change and rebuilds the forecasts at 08:20 and 18:20 UTC. If a download or a test fails, the live app keeps its last good data. To refresh by hand, open **Actions**, **Fantasy Edge**, **Run workflow**.
+
+- **Your FPL team:** put your team ID in `team-id.txt`. Each refresh saves your team from the last deadline, and the app offers it under Add my team. FPL teams are already public by ID.
+- **Coach and screenshots (optional):** add a Claude API key in the app under More, Preferences. It stays on that phone and is sent only to Claude. Set a spending limit in the Claude Console.
+
+`functions/` is only for hosting on Cloudflare Pages instead, where any team ID can be imported live and the key stays on the server.
+
+## Install on iPhone
+
+1. Open your address in Safari.
+2. Tap Share, or the three dots and then Share.
+3. Choose **Add to Home Screen**.
+4. Leave **Open as Web App** on and tap **Add**.
+
+## Run it on a computer
+
+```bash
+pip install -r requirements.txt
+bash pipeline/run.sh        # downloads about 2 GB, takes 1 to 2 minutes
+python3 -m http.server -d app 8000
+npm test                    # acceptance and server tests
+npx wrangler pages dev app  # with the server functions
+```
+
+## Known limits
+
+- Forecasts use FPL's injury flags only. No press conferences, predicted line-ups or bookmaker odds.
+- FPL publishes your team as it was at the last deadline. Later transfers must be added by hand or from a screenshot.
+- Elite managers, expert consensus, push notifications, accounts and live scores are not built. See `docs/CHECKLIST.md`.
+- FPL's data feed is undocumented and could change or be withdrawn. Personal use is one thing. Get permission before charging for this or running it for the public.
+- Next season needs new folder names in `pipeline/ingest.py` and `run.sh`.

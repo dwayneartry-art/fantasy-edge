@@ -1,0 +1,10 @@
+{
+  "name": "fantasy-edge",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "test": "node test/acceptance.js && node test/server.mjs",
+    "refresh": "bash pipeline/run.sh",
+    "dev": "npx wrangler pages dev app"
+  }
+}
