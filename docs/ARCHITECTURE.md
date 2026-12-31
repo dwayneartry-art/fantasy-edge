@@ -18,7 +18,8 @@ A static app with the forecasts precomputed, instead of React, a Python API and 
 | `app/engine.js` | Rules, line-up, simulation, transfers, chips, wildcard | Data only |
 | `app/analysis.js` | Form, streaks, verdicts, audit, strategies | engine |
 | `app/ui.js`, `app.js`, `more.js`, `main.js` | Screens, saving, import, sharing | analysis |
-| `app/coach.js` | 14 lookup tools for Claude, and answers that need no AI | analysis |
+| `app/coach.js` | 15 lookup tools for Claude, and the quick answers | analysis |
+| `app/ask.js` | Reads typed questions on the phone (players, clubs, positions, prices, keep, sell, buy, "or") and answers them without AI | analysis, coach |
 | `functions/api/*` | FPL import and Coach relay | Cloudflare |
 
 The forecasts, optimiser and every screen work with no AI provider at all.

@@ -7,7 +7,7 @@ Updated 31 December 2026. "Tested" means an automated test or a browser run cove
 | 2 Market research | Partial | Ten tools compared from public pages. The rest are not assessed. See `RESEARCH.md` |
 | 4 Installable app | Built, tested on Chrome | Not yet checked on a real iPhone |
 | 5, 6 Design and navigation | Built | Light, dark, phone, desktop |
-| 7, 8 Import by ID, link, screenshot, hand | Built | ID import tested with a fake FPL. Screenshots are read on the phone: tested on real FPL pitch and list screens and on generated squads (test/reader.py, test/reader_many.py). FPL's own Transfers screen is untested, because it needs a login |
+| 7, 8 Import by ID, link, screenshot, hand | Built | ID import tested with a fake FPL. Screenshots are read on the phone: tested on real FPL pitch and list screens and on generated squads (test/reader.py, test/reader_many.py). Bank, free transfers, chips and selling prices are read too, tested only on copies of FPL's layout made from its published guides: 100 pairs of screens, 94 complete, none misread. The logged-in Pick Team and Transfers screens themselves are untested, because they need a login |
 | 8E Private account sign-in | Not possible | No supported method found |
 | 9 Sharing | Built, tested | Picture, text and link |
 | 10 Player database | Mostly | No effective ownership, post-shot xG or competing players |
@@ -22,7 +22,7 @@ Updated 31 December 2026. "Tested" means an automated test or a browser run cove
 | 36 to 38 Wildcard and chips | Built, tested | Premium-heavy, balanced and budget styles are not separate options |
 | 39 Elite managers | Not built | Needs hundreds of FPL calls a week and clear permission |
 | 40 Expert consensus | Not built | Against the Template covers ownership only |
-| 41 to 43 Coach | Built, tested with a fake Claude | 14 tools |
+| 41 to 43 Coach | Built. Typed questions work without a key (test/ask.js). With a key, tested with a fake Claude | 15 tools |
 | 44 Preferences | Built | Does not learn from past decisions |
 | 45 90-Minute Club | Built | |
 | 46 Floor and ceiling | Built | In player profiles and rankings |

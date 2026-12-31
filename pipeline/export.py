@@ -55,12 +55,13 @@ for c,g in c26.groupby('code'):
         s=sh.loc[(c,r.gw)] if (c,r.gw) in sh.index else None; n=lambda k:(None if (r.gw,r.team_code) not in COV else 0 if s is None or pd.isna(s[k]) else int(s[k]))
         L.append([r.gw,tid[r.opp_code],r.home,int(r.mins),int(r.start),int(r.g),int(r.a),round(r.xg,2),round(r.xa,2),int(r.cs),int(r.gc),int(r.dc),int(r.sv),int(r.bonus),int(r.yc),int(r.pts),n('total_shots'),n('shots_on_target'),n('touches_opposition_box'),n('chances_created'),n('big_chances_missed'),int(r.ptk)])
     hist[EL[c]['id']]=L
+LO=(pre[pre.season=='26'].groupby('code').cost.min()*10).round().astype(int).to_dict() # each player's lowest price this season
 players=[]
 pn=pm[pm.ptk>0].groupby('code').agg(n=('ptk','sum'),last=('t','max'))
 for c in P.index:
     e=EL[c]; z_=z.loc[c]; a=ctx['F'].loc[c]; r=ctx['R'].loc[c]; X=[rd(v) for v in Q[Q.code==c].groupby('h').x.sum().reindex(range(HZ)).fillna(0)]; PSs=[rd(v) for v in Q[Q.code==c].groupby('h').ps.max().reindex(range(HZ)).fillna(0)]
     pt=pn.loc[c] if c in pn.index else None
-    players.append(dict(id=e['id'],c=c,n=e['web_name'],f=e['known_name'] or f"{e['first_name']} {e['second_name']}",t=tid[P.team_code[c]],p=e['element_type'],cost=e['now_cost'],dcost=e['cost_change_event'],own=float(e['selected_by_percent']),tin=e['transfers_in_event'],tout=e['transfers_out_event'],
+    players.append(dict(id=e['id'],c=c,n=e['web_name'],f=e['known_name'] or f"{e['first_name']} {e['second_name']}",t=tid[P.team_code[c]],p=e['element_type'],cost=e['now_cost'],dcost=e['cost_change_event'],lo=int(min(e['now_cost'],e['now_cost']-e['cost_change_start'],LO.get(c,999))),own=float(e['selected_by_percent']),tin=e['transfers_in_event'],tout=e['transfers_out_event'],
       st=e['status'],ch=e['chance_of_playing_next_round'],news=e['news'],pts=e['total_points'],form=float(e['form']),ppg=float(e['points_per_game']),ict=float(e['ict_index']),ep=float(e['ep_next'] or 0),pen=e['penalties_order'],ck=e['corners_and_indirect_freekicks_order'],fk=e['direct_freekicks_order'],pc=float(e.get('price_change_percent') or 0),
       risk=[s['notes'] for s in (e.get('scout_risks') or []) if s.get('notes')][:2],yc=e['yellow_cards'],pk=[int(pt.n),int(pt['last']-off) if pt['last']>off else -1] if pt is not None else None,
       x=X,s=PSs,ps=rd(z_.ps,3),sub=rd(z_['sub'],3),p60=rd(z_.p60,3),p90=rd(z_.p90,3),p60s=rd(z_.p60s,3),xm=rd(z_.xm,1),sm=rd(z_.stmin,1),eg=rd(z_.eg,3),ea=rd(z_.ea,3),xp=rd(z_.xpen,3),pcs=rd(z_.pcs,3),pdc=rd(z_.pdc,3),mudc=rd(z_.mudc,2),sv=rd(z_.sv,2),

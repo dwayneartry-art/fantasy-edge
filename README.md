@@ -20,8 +20,9 @@ Unofficial. Not connected to the Premier League or FPL. It never changes your FP
 GitHub Pages serves the app free from a public repository. `.github/workflows/app.yml` publishes every change and rebuilds the forecasts at 08:20 and 18:20 UTC. If a download or a test fails, the live app keeps its last good data. To refresh by hand, open **Actions**, **Fantasy Edge**, **Run workflow**.
 
 - **Your FPL team:** put your team ID in `team-id.txt`. Each refresh saves your team from the last deadline, and the app offers it under Add my team. FPL teams are already public by ID.
-- **Screenshots:** tap **Add my team**, then choose a screenshot of FPL's Pick Team screen. It is read on the phone, free, with no key. The first time, the phone fetches the reader (about 7 MB) and keeps it.
-- **Coach's typed questions (optional):** add a Claude API key in the app under More, Preferences. It stays on that phone and is sent only to Claude. Set a spending limit in the Claude Console.
+- **Screenshots:** tap **Add my team**, then choose screenshots of FPL's Transfers and Pick Team screens. The app fills in your players, bank, free transfers, chips, selling prices, captain and bench, and tells you what it could not see. They are read on the phone, free, with no key. The first time, the phone fetches the reader (about 7 MB) and keeps it.
+- **Coach:** typed questions are answered on the phone, free, with no key (`app/ask.js`).
+- **Claude in the Coach (optional):** add a Claude API key at the bottom of the Coach screen for more open answers. It stays on that phone and is sent only to Claude. Set a spending limit in the Claude Console.
 
 `functions/` is only for hosting on Cloudflare Pages instead, where any team ID can be imported live and the key stays on the server.
 

@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0a6b3f">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Fantasy Edge">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -17,6 +17,7 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
+<div id="edge" aria-hidden="true"></div>
 <header id="top"><a href="#home" class="brand">Fantasy Edge</a><button id="fresh" class="fresh" data-a="go" data-v="data">Loading</button><claude-share></claude-share><button class="ico" data-a="more" aria-label="More screens"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></header>
 <main id="main" tabindex="-1">
 <section class="hero"><p>Gameweek briefing</p><h1>Loading this week's forecasts</h1><div class="sk w60"></div><div class="sk w40"></div></section>
@@ -35,6 +36,7 @@
 <script src="analysis.js"></script>
 <script src="ui.js"></script>
 <script src="coach.js"></script>
+<script src="ask.js"></script>
 <script src="app.js"></script>
 <script src="reader.js"></script>
 <script src="more.js"></script>
