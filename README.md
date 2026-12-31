@@ -26,9 +26,9 @@ GitHub Pages serves the app free from a public repository. `.github/workflows/ap
 
 ## Install on iPhone
 
-1. Open your address in Safari.
-2. Tap Share, or the three dots and then Share.
-3. Choose **Add to Home Screen**.
+1. Open the address in Safari.
+2. Tap the three lines beside the address, then **Share**. Some layouts show a Share button instead.
+3. Tap **View More**, then **Add to Home Screen**.
 4. Leave **Open as Web App** on and tap **Add**.
 
 ## Run it on a computer
