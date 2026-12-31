@@ -56,5 +56,5 @@ alter table squad enable row level security; alter table preference enable row l
 - The import function allows three FPL addresses and refuses everything else.
 - The API key stays on the server. The Coach needs a passcode.
 - A strict content policy blocks outside scripts.
-- Screenshots are shrunk on the device, which strips their metadata, read once, and not stored.
+- Screenshots are read on the device by `app/reader.js` and Tesseract (Apache 2.0, in `app/ocr`), and are not uploaded or stored. Only the copy inside Claude, or a phone with a Claude key when the reader finds too little, sends a shrunk copy to Claude.
 - Player news and AI text are shown as plain text, never run as code.

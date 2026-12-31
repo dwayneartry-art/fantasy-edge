@@ -7,7 +7,7 @@ Updated 31 December 2026. "Tested" means an automated test or a browser run cove
 | 2 Market research | Partial | Ten tools compared from public pages. The rest are not assessed. See `RESEARCH.md` |
 | 4 Installable app | Built, tested on Chrome | Not yet checked on a real iPhone |
 | 5, 6 Design and navigation | Built | Light, dark, phone, desktop |
-| 7, 8 Import by ID, link, screenshot, hand | Built | ID import tested with a fake FPL. Screenshot reading tested with a simulated reply |
+| 7, 8 Import by ID, link, screenshot, hand | Built | ID import tested with a fake FPL. Screenshots are read on the phone: tested on real FPL pitch and list screens and on generated squads (test/reader.py, test/reader_many.py). FPL's own Transfers screen is untested, because it needs a login |
 | 8E Private account sign-in | Not possible | No supported method found |
 | 9 Sharing | Built, tested | Picture, text and link |
 | 10 Player database | Mostly | No effective ownership, post-shot xG or competing players |
