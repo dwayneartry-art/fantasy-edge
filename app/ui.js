@@ -38,7 +38,7 @@ const list = a => `<ul class="list">${a.join('')}</ul>`;
 const seg = (name, cur, o) => `<div class="seg" role="group" aria-label="${name}">${o.map(([k, l]) => `<button data-a="seg" data-v="${name}:${k}" aria-pressed="${k === cur}">${l}</button>`).join('')}</div>`;
 const chip = (a, v, l, on) => `<button class="chip" data-a="${a}" data-v="${esc(v)}" aria-pressed="${!!on}">${l}</button>`;
 function sheet(html) { $('#sheetb').innerHTML = html; const s = $('#sheet'); if (s.hidden) sheet.from = document.activeElement; s.hidden = false; document.body.style.overflow = 'hidden'; $('.panel').scrollTop = 0; $('.panel').focus({ preventScroll: true }); }
-function closeSheet() { $('#sheet').hidden = true; document.body.style.overflow = ''; $('#sheetb').innerHTML = ''; sheet.from && sheet.from.isConnected && sheet.from.focus({ preventScroll: true }); }
+function closeSheet() { $('#sheet').hidden = true; if (typeof UI === 'object') UI.intro = 0; document.body.style.overflow = ''; $('#sheetb').innerHTML = ''; sheet.from && sheet.from.isConnected && sheet.from.focus({ preventScroll: true }); }
 let toT; function toast(t) { const e = $('#toast'); e.textContent = t; e.hidden = false; clearTimeout(toT); toT = setTimeout(() => e.hidden = true, 3200); }
 function tip(e) { const t = e.target.closest && e.target.closest('[data-tip]'), b = $('#tip'); if (!t) { b.hidden = true; return; } b.textContent = t.dataset.tip; b.hidden = false; const r = t.getBoundingClientRect(), w = b.offsetWidth, h = b.offsetHeight; b.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px'; b.style.top = (r.top - h - 6 < 8 ? r.bottom + 6 : r.top - h - 6) + 'px'; }
 

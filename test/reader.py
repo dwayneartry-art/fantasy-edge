@@ -5,7 +5,7 @@ R=os.path.dirname(os.path.dirname(os.path.abspath(__file__))); T=R+'/test/screen
 srv=subprocess.Popen(['python3','-m','http.server','8301','-d',R+'/app'],stdout=-3,stderr=-3); time.sleep(1); bad=0
 try:
   with sync_playwright() as p:
-    b=p.chromium.launch(executable_path='/usr/bin/google-chrome'); x=b.new_context(viewport=dict(width=390,height=844),is_mobile=True,has_touch=True,service_workers='block'); pg=x.new_page(); er=[]; pg.on('pageerror',lambda e:er.append(str(e))); pg.goto('http://localhost:8301/'); pg.wait_for_selector('text=Captain options')
+    b=p.chromium.launch(executable_path='/usr/bin/google-chrome'); x=b.new_context(viewport=dict(width=390,height=844),is_mobile=True,has_touch=True,service_workers='block'); x.add_init_script("try{localStorage.setItem('fe-intro','1')}catch{}"); pg=x.new_page(); er=[]; pg.on('pageerror',lambda e:er.append(str(e))); pg.goto('http://localhost:8301/'); pg.wait_for_selector('text=Captain options')
     if os.environ.get('SLOW'): x.new_cdp_session(pg).send('Emulation.setCPUThrottlingRate',{'rate':float(os.environ['SLOW'])})
     for c in cases:
         if only and not any(o in c['files'][0] for o in only): continue

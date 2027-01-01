@@ -2,7 +2,7 @@ import sys,time
 from playwright.sync_api import sync_playwright
 B='http://localhost:8123/'; O='/tmp/shots/'; import os; os.makedirs(O,exist_ok=True)
 with sync_playwright() as p:
-    b=p.chromium.launch(executable_path='/usr/bin/google-chrome'); c=b.new_context(viewport=dict(width=390,height=844),device_scale_factor=1.5,is_mobile=True,has_touch=True,color_scheme=os.environ.get('CS','light'),timezone_id='Asia/Seoul',locale='en-GB'); pg=c.new_page(); errs=[]
+    b=p.chromium.launch(executable_path='/usr/bin/google-chrome'); c=b.new_context(viewport=dict(width=390,height=844),device_scale_factor=1.5,is_mobile=True,has_touch=True,color_scheme=os.environ.get('CS','light'),timezone_id='Asia/Seoul',locale='en-GB'); c.add_init_script("try{localStorage.setItem('fe-intro','1')}catch{}"); pg=c.new_page(); errs=[]
     pg.on('console',lambda m:m.type=='error' and 'fonts' not in m.text and 'api/status' not in m.text and errs.append(m.text)); pg.on('pageerror',lambda e:errs.append('PAGE '+str(e)))
     t=time.time(); pg.goto(B,wait_until='domcontentloaded'); pg.wait_for_selector('text=Captain options',timeout=20000); print('first data',round(time.time()-t,2)); pg.screenshot(path=O+'home0.png')
     pg.click('text=Try a sample squad'); t=time.time(); pg.wait_for_selector('text=Do these in the FPL app',timeout=30000); print('advice',round(time.time()-t,2)); pg.wait_for_timeout(1800); pg.screenshot(path=O+'home1.png',full_page=True)

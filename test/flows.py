@@ -10,7 +10,7 @@ MOCK="""window.__calls=[];const store={};window.claude={use:async n=>{
   o.onText&&o.onText({text:'Thinking...'});return{text:'Projected '+r.projected}};f.limits=async()=>({images:true});return f}
  return null}};"""
 with sync_playwright() as p:
-    b=p.chromium.launch(executable_path='/usr/bin/google-chrome'); c=b.new_context(viewport=dict(width=390,height=844),device_scale_factor=1.5,is_mobile=True,has_touch=True,color_scheme='dark',timezone_id='Asia/Seoul',locale='en-GB'); c.add_init_script(MOCK); pg=c.new_page(); errs=[]
+    b=p.chromium.launch(executable_path='/usr/bin/google-chrome'); c=b.new_context(viewport=dict(width=390,height=844),device_scale_factor=1.5,is_mobile=True,has_touch=True,color_scheme='dark',timezone_id='Asia/Seoul',locale='en-GB'); c.add_init_script(MOCK); c.add_init_script("try{localStorage.setItem('fe-intro','1')}catch{}"); pg=c.new_page(); errs=[]
     pg.on('pageerror',lambda e:errs.append('PAGE '+str(e))); pg.on('console',lambda m:m.type=='error' and 'Failed to load' not in m.text and errs.append(m.text))
     pg.goto(B); pg.wait_for_selector('text=Captain options'); pg.click('text=Add my team'); pg.set_input_files('#shots','/tmp/shots/home0.png'); pg.wait_for_selector('text=Check your squad',timeout=9000); pg.screenshot(path=O+'imp.png'); print('unsure:',pg.inner_text('.panel').count('Is this right?'),'| bank',pg.input_value('#ibank'),'ft',pg.input_value('#ift')); print('flagged',pg.evaluate("Object.entries(IM.unsure).map(([i,n])=>n+' -> '+P(i).f)"),'silvas',pg.evaluate("FE.D.players.filter(p=>/silva/i.test(norm(p.f))).map(p=>p.n+' '+T(p.t).s+' '+p.own)"))
     if pg.locator('.panel [data-a=savesq]').is_disabled(): print('SAVE DISABLED',pg.inner_text('.panel')[-300:])
