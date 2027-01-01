@@ -15,8 +15,9 @@ A static app with the forecasts precomputed, instead of React, a Python API and 
 | `pipeline/ingest.py` | Download, tidy, reconcile with official totals | Open data |
 | `pipeline/model.py`, `backtest.py` | Forecasts and the honest test | ingest |
 | `pipeline/export.py`, `finish.js` | `data.json`, `hist.json`, simulations | model, engine |
+| `pipeline/odds.py`, `odds.yml` | Betting odds, kept as fair chances in `odds/matches.json` | football-data.co.uk |
 | `pipeline/top.py` | What top managers own and captain, and creators' plans | Open data |
-| `pipeline/signals.py`, `captain.py` | Tests behind the crowd term and the captain rule. Not part of an update | backtest |
+| `pipeline/signals.py`, `captain.py`, `odds_test.py` | Tests behind the crowd term and the captain rule. Not part of an update | backtest |
 | `pipeline/past.py`, `factors.py` | Ten past seasons, and the test of which factors help | Open data |
 | `pipeline/live.mjs` | `live.json`: prices, flags and price meter, straight from FPL. Decides when forecasts need rebuilding | FPL |
 | `pipeline/pricewatch.mjs` | Waits for the nightly price change, then starts an update | FPL |

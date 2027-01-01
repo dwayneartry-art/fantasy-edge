@@ -6,11 +6,12 @@
  bonus, cards, saves, goals-conceded: simple calibrated terms
  recent form  : midfielders and forwards only. Points above or below forecast in the last few matches, newest counting most,
                 fading to nothing within four weeks. Its weight is learned from earlier weeks (see factors.py for what was tested and left out)
+ betting odds : for matches that have them, expected goals move a quarter of the way to what the odds imply (see odds_test.py)
  the crowd    : defenders and goalkeepers only. Being owned by more managers than others in the position adds a little.
                 For midfielders and forwards it added nothing (see signals.py)
 """
 import os, json, re, numpy as np, pandas as pd
-from scipy.optimize import minimize
+from scipy.optimize import minimize,least_squares
 from scipy.stats import nbinom, poisson
 from sklearn.linear_model import LogisticRegression, LinearRegression, PoissonRegressor
 from sklearn.preprocessing import StandardScaler
@@ -69,6 +70,30 @@ def fit_team(M,t,cfg=CFG,pre=None):
     r=minimize(f,np.r_[.3,.15,pa,pd_],jac=True,method='L-BFGS-B').x
     return dict(mu=r[0],home=r[1],att={c:r[2+i] for c,i in ix.items()},dfn={c:r[2+n+i] for c,i in ix.items()})
 def lam(tm,c,o,h): return float(np.exp(tm['mu']+tm['home']*h+tm['att'][c]-tm['dfn'][o]))
+
+# ---------------------------------------------------------------- betting odds
+ODDS_W=.25 # how far the next match's forecast moves from our own goals to the ones the odds imply. Chosen with odds_test.py: more than this made the top picks worse
+RHO=-.06  # low scores are a little more often level than independent goals suggest (Dixon and Coles)
+_T=np.add.outer(np.arange(11),np.arange(11))
+def outcome(lh,la):
+    """Chances of a home win, draw, away win and more than 2.5 goals."""
+    i=np.arange(11); G=np.outer(poisson.pmf(i,lh),poisson.pmf(i,la)); G[0,0]*=1-lh*la*RHO; G[0,1]*=1+lh*RHO; G[1,0]*=1+la*RHO; G[1,1]*=1-RHO; G/=G.sum(); return np.array([np.tril(G,-1).sum(),np.trace(G),np.triu(G,1).sum(),G[_T>2].sum()])
+def implied(q):
+    """The goals each side must be expected to score for the odds to make sense: (home, away), or None if they don't fit."""
+    r=least_squares(lambda p:outcome(*np.exp(p))-q,[.4,.1]); l=np.exp(r.x); return (float(l[0]),float(l[1])) if np.sqrt((r.fun**2).mean())<.03 and .15<l.min() and l.max()<5 else None
+def load_odds():
+    """{season: {(club, opponent, home): expected goals}} from prices taken before kick-off. 'next' holds matches still to come."""
+    f=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','odds','matches.json'); out={'25':{},'26':{},'next':{}}
+    try: J=json.load(open(f))
+    except Exception as e: print('odds: not used:',type(e).__name__,e); return out
+    for s,z in (('25',J['seasons'].get('2025-26',{})),('26',J['seasons'].get('2026-27',{})),('next',J.get('next',{}))):
+        for k,v in z.items():
+            l=implied(np.array(v['early'])) if v.get('early') else None
+            if l: h,a=map(int,k.split('-')); out[s][(h,a,1)],out[s][(a,h,0)]=l
+    return out
+def mixed(ctx,c,o,h):
+    """Expected goals of c against o: our ratings, moved towards the odds when this match has them."""
+    l=lam(ctx['tm'],c,o,h); e=(ctx.get('odds') or {}).get((c,o,h)); return l if not e else float(np.exp((1-ODDS_W)*np.log(l)+ODDS_W*np.log(e)))
 
 # ---------------------------------------------------------------- minutes
 MF=['s_fast','s_slow','last','last2','mshare','avail_n','chance','out_prev','full','sub_rate','price_z','new']
@@ -163,7 +188,7 @@ def project(ctx,t,fixtures,h=0,chance=None):
     rows=[]
     avgl={c:np.mean([lam(tm,c,o,h_) for o in ctx['live'] if o!=c for h_ in (0,1)]) for c in ctx['live']}
     for tc,oc,ho in fixtures:
-        lf=lam(tm,tc,oc,ho); la=lam(tm,oc,tc,1-ho); fac=lf/avgl[tc]
+        lf=mixed(ctx,tc,oc,ho); la=mixed(ctx,oc,tc,1-ho); fac=lf/avgl[tc]
         for c in P.index[P.team_code==tc]:
             p=P.pos[c]; m=mn.loc[c]; r=R.loc[c]; mf=m.xm/90
             pg=pen.get(c,0)*penr[0].get(tc,penr[1])*fac**.5; xpen=pg*PEN_XG

@@ -45,7 +45,7 @@ npx wrangler pages dev app  # with the server functions
 
 ## Known limits
 
-- Forecasts use FPL's injury flags only. No press conferences, predicted line-ups or bookmaker odds.
+- Forecasts use FPL's injury flags only. No press conferences or predicted line-ups.
 - FPL publishes your team as it was at the last deadline. Later transfers must be added by hand or from a screenshot.
 - Top managers' squads are from the last deadline, because FPL keeps the current week private.
 - Push notifications, accounts and live scores are not built. See `docs/CHECKLIST.md`.

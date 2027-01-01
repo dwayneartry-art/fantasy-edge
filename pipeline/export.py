@@ -13,6 +13,11 @@ dl={g:datetime.fromisoformat(ev[g]['deadline_time'].replace('Z','+00:00')) for g
 mm=fit_minutes(pm,pre,list(range(4,39))+list(range(off+3,off+NX))); live=sorted(x['code'] for x in cur['teams']); ctx=context(pm,pre,M,t,mm,pri,misc,live=live); P=ctx['P']
 q0f=pd.read_pickle(f'{OUT}/q0.pkl'); ctx['form']=form_table(q0f,t); ctx['form_w']=form_weight(q0f,t); ctx['crowd']=crowd_table(ctx['P'],predict_minutes(mm,ctx['F']).ps); ctx['crowd_w']=crowd_weight(q0f,t)
 F=pd.read_csv(f'{OUT}/fix26.csv'); F[['home_team','away_team']]=F[['home_team','away_team']].astype(int)
+# betting odds for matches still to come, as long as the date matches (a postponed game's old odds are no use)
+OJ=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','odds','matches.json'))) if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','odds','matches.json')) else {}
+on=lambda r:(OJ.get('next') or {}).get(f'{r.home_team}-{r.away_team}'); ok_=lambda r:(not r.finished) and bool(on(r)) and abs((pd.Timestamp(on(r)['d'])-pd.Timestamp(str(r.kickoff_time)[:10])).days)<=1
+WDL={(r.home_team,r.away_team):on(r)['early'][:3] for r in F.itertuples() if ok_(r)}; ctx['odds']={k:v for k,v in load_odds()['next'].items() if (k[:2] if k[2] else k[1::-1]) in WDL}
+ODDS=dict(at=OJ['at'],n=sum((r.home_team,r.away_team) in WDL for r in F[F.gameweek==NX].itertuples()),of=int((F.gameweek==NX).sum())) if WDL else None
 MON={m:i+1 for i,m in enumerate('Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split())}
 def avail(c,h):
     """Availability in week NX+h from FPL's own flag and news line. Assumptions are stated in the app."""
@@ -72,8 +77,8 @@ for c in P.index:
       cb=[rd(v,1) for v in CB.loc[c][list(CBW)+['total']]],gap=[rd(d.xgi5[c]),rd(d.gap[c])]))
 fx=[]
 for r in F.itertuples():
-    lh=lam(tm,r.home_team,r.away_team,1); la=lam(tm,r.away_team,r.home_team,0)
-    fx.append([int(r.gameweek),tid[r.home_team],tid[r.away_team],r.kickoff_time,None if not r.finished else int(r.home_score),None if not r.finished else int(r.away_score),rd(lh),rd(la),None if not r.finished else xg_(r.home_expected_goals_xg,r.gameweek,r.home_team),None if not r.finished else xg_(r.away_expected_goals_xg,r.gameweek,r.away_team)])
+    lh=mixed(ctx,r.home_team,r.away_team,1); la=mixed(ctx,r.away_team,r.home_team,0); w_=WDL.get((r.home_team,r.away_team))
+    fx.append([int(r.gameweek),tid[r.home_team],tid[r.away_team],r.kickoff_time,None if not r.finished else int(r.home_score),None if not r.finished else int(r.away_score),rd(lh),rd(la),None if not r.finished else xg_(r.home_expected_goals_xg,r.gameweek,r.home_team),None if not r.finished else xg_(r.away_expected_goals_xg,r.gameweek,r.away_team)]+([[rd(v,3) for v in w_]] if w_ else []))
 # ---- Premier League head to head since 2019/20
 h2h=[]; now={x['code'] for x in cur['teams']}
 PAST=load_past(); pf=PAST[PAST.season<'2019-20'].drop_duplicates(['season','fixture']) # seasons before the fixture files start
@@ -100,7 +105,7 @@ acc=dict(bypos=bypos,byprice=byprice,brier=brier,train=bt['train'],test=bt['test
 data=dict(v=1,built=datetime.now(timezone.utc).isoformat(timespec='seconds'),snap=snap,next=NX,hz=HZ,cover=[len(COV),int(F.finished.sum())*2],events=[[e['id'],e['deadline_time'],e['average_entry_score']] for e in cur['events']],chips=[[c['name'],c['start_event'],c['stop_event']] for c in cur['chips']],
   rules=dict(cap=cur['game_settings']['max_extra_free_transfers']+1,club=cur['game_settings']['squad_team_limit'],fee=cur['game_settings']['transfers_sell_on_fee'],scoring={k:v for k,v in cur['game_config']['scoring'].items() if not k.startswith('mng') and v not in (0,)}),
   teams=[dict(id=x['id'],c=x['code'],n=x['name'],s=x['short_name'],att=rd(tm['att'][x['code']],3),dfn=rd(tm['dfn'][x['code']],3),odc=rd(ctx['odc'].get(x['code'],1),3)) for x in cur['teams']],mu=rd(tm['mu'],3),ha=rd(tm['home'],3),nb=misc['nb'],bps=BP,submin=rd(mm['submin'],1),
-  players=players,fx=fx,acc=acc,cbw=CBW,**(dict(top=TOP) if TOP else {}))
+  players=players,fx=fx,acc=acc,cbw=CBW,**(dict(top=TOP) if TOP else {}),**(dict(odds=ODDS) if ODDS else {}))
 json.dump(data,open(f'{APP}/data.json','w'),separators=(',',':'),ensure_ascii=False,default=lambda o:o.item()); json.dump(dict(cols='gw opp home mins start g a xg xa cs gc dc sv bonus yc pts shots sot box kp bcm pk'.split(),p=hist,h2h=h2h),open(f'{APP}/hist.json','w'),separators=(',',':'),default=lambda o:o.item())
 # ---- every earlier Premier League appearance of this season's players, for their long-term record
 cn={}; mt=rcsv(f'{PD}/master_team_list.csv'); SH={'Swansea':'SWA','Stoke':'STK','West Brom':'WBA','Huddersfield':'HUD','Cardiff':'CAR','Watford':'WAT','Middlesbrough':'MID','Norwich':'NOR','Sheffield Utd':'SHU','Hull':'HUL'}

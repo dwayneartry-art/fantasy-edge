@@ -10,9 +10,9 @@ export function build(b, at, built) {
   const p = {}; for (const e of el) { if (!Number.isInteger(e.id) || !(e.now_cost >= 30 && e.now_cost <= 200) || !/^[adnisu]$/.test(e.status)) throw new Error(`FPL data looks wrong for player ${e.id}`); p[e.id] = [e.now_cost, num(e.cost_change_event), num(e.selected_by_percent), num(e.transfers_in_event), num(e.transfers_out_event), num(e.price_change_percent), e.status, e.chance_of_playing_next_round ?? null, String(e.news || '').slice(0, 200)]; }
   return { at, built, next: ev.find(x => x.is_next)?.id ?? null, p };
 }
-/* A full refresh is due when the forecasts are old, a new gameweek has begun, or the news on a player people own has changed. */
-export function due(d, L, now = Date.now()) {
-  const h = (now - Date.parse(d.snap)) / 36e5, left = (Date.parse(d.events[d.next - 1]?.[1]) - now) / 36e5; if (L.next !== d.next) return 'new gameweek'; if (h > 8) return 'forecasts over 8 hours old'; if (left > 0 && left < 8 && h > 3) return 'deadline day';
+/* A full refresh is due when the forecasts are old, a new gameweek has begun, the news on a player people own has changed, or there are new betting odds. */
+export function due(d, L, now = Date.now(), odds = null) {
+  const h = (now - Date.parse(d.snap)) / 36e5, left = (Date.parse(d.events[d.next - 1]?.[1]) - now) / 36e5; if (L.next !== d.next) return 'new gameweek'; if (h > 8) return 'forecasts over 8 hours old'; if (left > 0 && left < 8 && h > 3) return 'deadline day'; if (odds && odds !== d.odds?.at && left > 0 && left < 72 && h > .5) return 'new betting odds';
   const n = d.players.filter(p => { const v = L.p[p.id]; return v && p.own >= 2 && (v[6] !== p.st || (v[7] ?? 100) !== (p.ch ?? 100)); }); return n.length && h > 1 ? 'news on ' + n.slice(0, 4).map(p => p.n).join(', ') : '';
 }
 /* the app must be able to plan with these numbers, or they are not published */
@@ -22,6 +22,6 @@ export function check(d, L) {
 }
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(import.meta.filename)) {
   let L = null; for (let i = 0; i < 3 && !L; i++) try { L = build(await get('https://fantasy.premierleague.com/api/bootstrap-static/'), new Date().toISOString(), D.built); } catch (e) { console.log('FPL:', e.message); await new Promise(r => setTimeout(r, 4000)); }
-  if (L) { const ch = check(D, L); fs.writeFileSync(out, JSON.stringify(L)); console.log(`${Object.keys(L.p).length} players, ${ch.price.length} prices and ${ch.flag.length} flags differ from the forecasts`); const w = due(D, L); say('full', !!w); if (w) console.log('Full refresh:', w); }
+  if (L) { const ch = check(D, L); fs.writeFileSync(out, JSON.stringify(L)); console.log(`${Object.keys(L.p).length} players, ${ch.price.length} prices and ${ch.flag.length} flags differ from the forecasts`); let odds = null; try { const o = JSON.parse(fs.readFileSync(path.join(A, '../odds/matches.json'))); if (Object.keys(o.next).length) odds = o.at; } catch {} const w = due(D, L, Date.now(), odds); say('full', !!w); if (w) console.log('Full refresh:', w); }
   else { say('full', false); if (old) try { const z = await get(old); check(D, z); z.built = D.built; fs.writeFileSync(out, JSON.stringify(z)); console.log('Kept the last live prices from', z.at); } catch (e) { console.log('No live prices this time:', e.message); } }
 }

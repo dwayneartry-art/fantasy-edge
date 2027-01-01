@@ -1,6 +1,6 @@
 # Forecast model
 
-Version `fe-3`, 1 January 2027: better club ratings, a small crowd term for defenders and keepers, and advice that counts the risk of going against nearly every top manager. Settings were tuned on 2025/26 and tested on 2026/27 gameweeks 2 to 18, week by week, with only the information published before each deadline. Three settings are the exception, because both seasons were in view when they were chosen: recent form, the club-price prior and the crowd term. Expect a little less than the gains shown.
+Version `fe-4`, 1 January 2027, adds betting odds for the next match (see Betting odds). `fe-3`, the same day: better club ratings, a small crowd term for defenders and keepers, and advice that counts the risk of going against nearly every top manager. Settings were tuned on 2025/26 and tested on 2026/27 gameweeks 2 to 18, week by week, with only the information published before each deadline. Three settings are the exception, because both seasons were in view when they were chosen: recent form, the club-price prior and the crowd term. Expect a little less than the gains shown.
 
 ## Parts
 
@@ -66,6 +66,24 @@ Home advantage, club attack and defence, and chances were already in the model.
 | Space the opponent allows his position, opponent's missing defenders | – | – | No reliable gain |
 | Short rest, cup minutes, price | – | – | No reliable gain |
 | What the top 1,000 bought last week | – | – | No. Tested by the fantasyplstats project: it added nothing |
+
+## Betting odds
+
+`pipeline/odds_test.py` tests the early prices for 560 matches, never the closing ones. Players likely to start, each week forecast from what was known before it. "Gain" is the drop in squared error per player, plus or minus one standard error.
+
+| How far goals move to the odds | Goal error 2025/26, 2026/27 | Clean sheet error | Gain 2025/26 | Gain 2026/27 |
+|---|---|---|---|---|
+| Not at all | 0.9019, 0.8819 | 0.5500, 0.5806 | | |
+| **A quarter (used)** | 0.8985, 0.8809 | 0.5468, 0.5793 | 0.018 ± 0.008 | 0.009 ± 0.013 |
+| Half | 0.8966, 0.8813 | 0.5443, 0.5786 | 0.028 ± 0.016 | 0.012 ± 0.026 |
+| All the way | 0.8972, 0.8863 | 0.5409, 0.5791 | 0.025 ± 0.033 | -0.003 ± 0.051 |
+
+- Our goal model is already about as good as the market, so the gain is small: RMSE 3.069 to 3.067 and 3.092 to 3.091. Half looks better in the table, but it added nothing for the players forecast 4 points or more, and the top ten picks did worse. A quarter was safe everywhere.
+- The lean was chosen with both seasons in view, so expect a little less.
+- Feeding past odds into the club ratings helped 2025/26 and hurt 2026/27. Not used.
+- Correcting for the odds expecting slightly too many goals didn't help. Not used.
+- Win, draw and loss chances on screen come straight from the odds when there are any. Their error was lower than ours in both seasons (1.0404 to 1.0277, and 1.0287 to 1.0266).
+- Odds exist only for the next few days of matches. Later gameweeks use our goals alone.
 
 ## Going against the crowd
 

@@ -28,14 +28,15 @@
     else if (gap < -1.6) { k = 'hot'; t = `Running hot: ${(-gap).toFixed(1)} more goals and assists than his chances in the last 5 were worth.`; }
     return { k, t, now, was, gap, m5, mb };
   }
-  const fixOf = (t, gw) => D().fx.filter(f => f[0] === gw && (f[1] === t || f[2] === t)).map(f => { const h = f[1] === t; return { gw, opp: h ? f[2] : f[1], home: h, lf: h ? f[6] : f[7], la: h ? f[7] : f[6], kick: f[3], gf: h ? f[4] : f[5], ga: h ? f[5] : f[4], xf: h ? f[8] : f[9], xa: h ? f[9] : f[8] }; });
+  const fixOf = (t, gw) => D().fx.filter(f => f[0] === gw && (f[1] === t || f[2] === t)).map(f => { const h = f[1] === t; return { gw, opp: h ? f[2] : f[1], home: h, lf: h ? f[6] : f[7], la: h ? f[7] : f[6], kick: f[3], gf: h ? f[4] : f[5], ga: h ? f[5] : f[4], xf: h ? f[8] : f[9], xa: h ? f[9] : f[8], o: f[10] ? (h ? f[10] : f[10].slice().reverse()) : null }; });
   const run = (t, n, from) => { const a = from || D().next, r = []; for (let g = a; g < a + n && g < 39; g++) r.push(...(fixOf(t, g).length ? fixOf(t, g) : [{ gw: g, blank: true }])); return r; };
   /* 1 = very favourable, 5 = very hard. Attack uses goals the team should score, defence goals it should concede. */
   const fdr = (f, side) => { if (f.blank) return 0; const x = side === 'def' ? f.la : f.lf; return side === 'def' ? (x <= .95 ? 1 : x <= 1.18 ? 2 : x <= 1.45 ? 3 : x <= 1.8 ? 4 : 5) : (x >= 2 ? 1 : x >= 1.65 ? 2 : x >= 1.35 ? 3 : x >= 1.08 ? 4 : 5); };
   /* ---------- matches ---------- */
-  function probs(a, b) {
+  /* o: win, draw and loss chances from betting odds, which were better than our own on past matches. Scores and clean sheets come from the goals. */
+  function probs(a, b, o) {
     const po = l => { const r = [Math.exp(-l)]; for (let i = 1; i < 11; i++) r.push(r[i - 1] * l / i); return r; }, x = po(a), y = po(b); let w = 0, d = 0, l = 0, s = []; for (let i = 0; i < 11; i++) for (let j = 0; j < 11; j++) { const p = x[i] * y[j]; if (i > j) w += p; else if (i === j) d += p; else l += p; s.push([p, i, j]); } const z = w + d + l; s.sort((p, q) => q[0] - p[0]);
-    return { w: w / z, d: d / z, l: l / z, btts: (1 - x[0]) * (1 - y[0]), csH: y[0], csA: x[0], top: s.slice(0, 3).map(q => ({ p: q[0], s: `${q[1]}-${q[2]}` })) };
+    if (o) [w, d, l] = o.map(v => v * z); return { w: w / z, d: d / z, l: l / z, odds: !!o, btts: (1 - x[0]) * (1 - y[0]), csH: y[0], csA: x[0], top: s.slice(0, 3).map(q => ({ p: q[0], s: `${q[1]}-${q[2]}` })) };
   }
   function results(t, venue) { return D().fx.filter(f => f[4] != null && (f[1] === t || f[2] === t)).sort((a, b) => a[3] < b[3] ? -1 : 1).flatMap(f => { const h = f[1] === t; return (venue === 'home' && !h) || (venue === 'away' && h) ? [] : [{ gw: f[0], opp: h ? f[2] : f[1], home: h, kick: f[3], gf: h ? f[4] : f[5], ga: h ? f[5] : f[4], xf: h ? f[8] : f[9], xa: h ? f[9] : f[8] }]; }); }
   function record(r) { const n = r.length, w = r.filter(x => x.gf > x.ga).length, d = r.filter(x => x.gf === x.ga).length; return { n, w, d, l: n - w - d, gf: sum(r, x => x.gf), ga: sum(r, x => x.ga), xf: sum(r, x => x.xf || 0), xa: sum(r, x => x.xa || 0), cs: r.filter(x => !x.ga).length, fts: r.filter(x => !x.gf).length, pts: 3 * w + d, seq: r.map(x => x.gf > x.ga ? 'W' : x.gf === x.ga ? 'D' : 'L').join('') }; }

@@ -27,13 +27,18 @@ From the `data` branch of [fantasyplstats](https://github.com/alihaidar2/fantasy
 
 If the source is missing, older than three gameweeks or its totals look wrong, the app uses overall ownership instead.
 
+## Betting odds
+
+Free files from [football-data.co.uk](https://www.football-data.co.uk/), downloaded four times a day by `.github/workflows/odds.yml`. `pipeline/odds.py` takes the market average, removes the bookmakers' margin and keeps only the chances, in `odds/matches.json`. Prices are never stored. The site updates mainly on Tuesdays and Fridays, so odds usually arrive a day or two before a deadline. New ones within 72 hours of a deadline trigger a refresh of the forecasts. If the site can't be reached, the last good file stays, and odds for a match whose date has moved are ignored.
+
+The odds are there to judge players. The app never suggests a bet.
+
 ## Not used
 
 | Source | Why |
 |---|---|
 | FBref | Lost its advanced stats in January 2026 when Opta ended the agreement |
 | Understat, FotMob, SofaScore | No documented public API or reuse terms found. Different xG models from the one used here |
-| Bookmaker odds | Not connected. Win chances come from our own goal model. football-data.co.uk offers free files that could be tested |
 | Press conferences, predicted line-ups | Editorial content that belongs to publishers |
 
 ## FPL endpoints

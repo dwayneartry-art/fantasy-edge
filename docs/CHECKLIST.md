@@ -16,7 +16,7 @@ Updated 1 January 2027. "Tested" means an automated test or a browser run covers
 | Player records | Built, tested | Blank runs, last returns, record by opponent, venue and season, for 489 current players |
 | "What if" box | Built, tested (test/whatif.js) | Typed doubts and ideas change the plan. No key needed. With a Claude key, questions it can't read go to Claude |
 | 13 Fixture difficulty | Built | Attack and defence. Save and DEFCON potential feed forecasts but have no ticker |
-| 14 to 21 Forecasts and simulation | Built, tested | No bookmaker odds |
+| 14 to 21 Forecasts and simulation | Built, tested | Betting odds count for the next match |
 | 22 to 25 Curveball Picks | Built, tested | |
 | 26, 27 Compare and Discover | Built, tested | |
 | 28 to 33 Transfers, hits, strategies, limits | Built, tested | Up to 8 gameweeks, not the whole season |
@@ -43,8 +43,7 @@ Updated 1 January 2027. "Tested" means an automated test or a browser run covers
 
 1. Check the installed app on a real iPhone and import a real team ID.
 2. Review GW19 advice against results, and fix the clean-sheet bias if it lasts.
-3. Bookmaker odds, tested on past weeks before they are used.
-4. Cup and European matches, to catch rotation.
-5. Mini-league import.
-6. Deadline notifications, which need a small database.
-7. Season rollover for 2027/28.
+3. Cup and European matches, to catch rotation.
+4. Mini-league import.
+5. Deadline notifications, which need a small database.
+6. Season rollover for 2027/28.

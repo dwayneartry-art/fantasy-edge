@@ -5,7 +5,7 @@ kept for comparison only: using it to judge a forecast would be cheating.
 Usage: python3 odds.py [folder with E0-2526.csv, E0-2627.csv and fixtures.csv, instead of downloading]"""
 import csv,io,json,os,re,sys,time,urllib.request
 from datetime import datetime,timezone
-ROOT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'); FILE=os.path.join(ROOT,'odds','matches.json'); B='https://www.football-data.co.uk/'
+FILE=os.environ.get('FE_ODDS') or os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','odds','matches.json'); B='https://www.football-data.co.uk/'
 SRC={'2025-26':B+'mmz4281/2526/E0.csv','2026-27':B+'mmz4281/2627/E0.csv','next':B+'fixtures.csv'}
 # club names there, and the FPL club codes that stay the same from season to season
 CLUB={'Arsenal':3,'Aston Villa':7,'Bournemouth':91,'Brentford':94,'Brighton':36,'Burnley':90,'Chelsea':8,'Coventry':9,'Crystal Palace':31,'Everton':11,'Fulham':54,'Hull':88,'Ipswich':40,'Leeds':2,'Liverpool':14,'Man City':43,'Man United':1,'Newcastle':4,"Nott'm Forest":17,'Sunderland':56,'Tottenham':6,'West Ham':21,'Wolves':39}
