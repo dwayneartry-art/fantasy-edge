@@ -4,6 +4,8 @@
  goals/assists: shrunk npxG90 / xA90 x opponent factor x minutes, plus an explicit penalty term
  clean sheet  : exp(-opponent xG) x P(60+);  DEFCON: negative binomial threshold probability
  bonus, cards, saves, goals-conceded: simple calibrated terms
+ recent form  : midfielders and forwards only. Points above or below forecast in the last few matches, newest counting most,
+                fading to nothing within four weeks. Its weight is learned from earlier weeks (see factors.py for what was tested and left out)
 """
 import os, json, re, numpy as np, pandas as pd
 from scipy.optimize import minimize
@@ -14,6 +16,15 @@ from sklearn.pipeline import make_pipeline
 OUT=os.environ.get('FE_OUT','/home/claude/fe/work')
 GP={'GKP':10,'DEF':6,'MID':5,'FWD':4}; CSP={'GKP':4,'DEF':4,'MID':1,'FWD':0}; DCT={'DEF':10,'MID':12,'FWD':12}; PEN_XG=.79
 CFG=dict(hl_team=10., w_xg=.6, ridge=12., hl_att=14., k_att=5., hl_dc=30., k_dc=4., season_gap=6)
+
+# ---------------------------------------------------------------- recent form
+FORM=dict(hl=2.,k=2.,fade=(1.,.65,.35,.1),lam=300.)
+def form_table(q0,t):
+    """How far each player has beaten (or missed) his forecast lately. q0: earlier forecasts without form, and what happened."""
+    a=q0[(q0.t<t)&(q0.mins>0)].sort_values('t'); a=a.assign(d=a.pts-a.x0); i=a.groupby('code').cumcount(ascending=False); a=a.assign(w=.5**(i/FORM['hl'])); g=a.groupby('code'); return ((a.d*a.w).groupby(a.code).sum()/(g.w.sum()+FORM['k'])).to_dict()
+def form_weight(q0,t):
+    """Points to add per point of form, learned only from weeks before t."""
+    q=q0[(q0.t<t)&(q0.ps>=.6)&q0.pos.isin(['MID','FWD'])&q0.f.notna()]; return float((q.f*(q.pts-q.x0)).sum()/((q.f**2).sum()+FORM['lam'])) if len(q)>400 else 0.
 
 def load():
     pm=pd.read_csv(f'{OUT}/pm.csv'); pre=pd.read_csv(f'{OUT}/pre.csv',keep_default_na=True); pens=pd.read_csv(f'{OUT}/pens.csv')
@@ -144,7 +155,10 @@ def project(ctx,t,fixtures,h=0,chance=None):
             eg=(r.npxg*mf*fac+xpen)*(.5+.5*misc['g_scale']); ea=(r.xa*misc['a_beta']+misc['a_alpha'][p])*mf*fac
             onp=m.stmin/90 if m.ps>0 else .3
             pcs=m.p60*np.exp(-la*misc['cs_mult']*(.5+.5*min(1,m.stmin/90)))
-            e=dict(code=c,opp=oc,home=ho,lf=lf,la=la,ps=m.ps,sub=m['sub'],p60=m.p60,p90=m.p90,xm=m.xm,eg=eg,ea=ea,xpen=xpen,pcs=pcs)
+            fa=0.
+            if p in('MID','FWD') and ctx.get('form') and h<len(FORM['fade']): # recent form moves his open-play goals and assists, not his penalties
+                b_=misc['bonus'][p]; en=(r.npxg*mf*fac)*(.5+.5*misc['g_scale']); bs_=en*(GP[p]+b_[1])+ea*(3+b_[2]); want=ctx['form_w']*ctx['form'].get(c,0.)*FORM['fade'][h]*m.ps; k_=float(np.clip(1+want/max(bs_,.05),.6,1.75)); eg+=en*(k_-1); ea*=k_; fa=bs_*(k_-1)
+            e=dict(code=c,opp=oc,home=ho,fa=fa,lf=lf,la=la,ps=m.ps,sub=m['sub'],p60=m.p60,p90=m.p90,xm=m.xm,eg=eg,ea=ea,xpen=xpen,pcs=pcs)
             app=m.p60*2+(m.pany-m.p60); gpt=eg*GP[p]; apt=ea*3; cspt=pcs*CSP[p]
             if p in('GKP','DEF'): gcp=-(m.p60*efloor(la*m.stmin/90,2))
             else: gcp=0

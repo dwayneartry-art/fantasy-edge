@@ -17,17 +17,24 @@ if __name__=='__main__':
                 c=dict(CFG,hl_team=hl,ridge=rd,w_xg=wx); v=tl(c,range(9,39,2))[0]
                 if best is None or v<best[0]: best=(v,hl,rd,wx)
     print('team tune (25/26)',best); c=dict(CFG,hl_team=best[1],ridge=best[2],w_xg=best[3]); print('team test 26/27 loss, constant baseline',tl(c,range(off+1,off+LAST+1)))
-def run(ts,trainfn,cfg=CFG,verbose=False):
+def run(ts,trainfn,cfg=CFG,verbose=False,q0=None):
     out=[]
     for t in ts:
         mm=trainfn(t); live=sorted(set(M[M.t==t].team_code)); ctx=context(pm,pre,M,t,mm,pri,misc,cfg,live=sorted(set(M[(M.season==('26' if t>off else '25'))].team_code)))
+        if q0 is not None: ctx['form']=form_table(q0,t); ctx['form_w']=form_weight(q0,t)
         fx=[(a,o,h) for a,o,h in M[M.t==t][['team_code','opp_code','home']].drop_duplicates().itertuples(index=False)]
         q=project(ctx,t,fx); q=q.merge(pm[pm.t==t][['code','opp_code','mins','start','pts','g','a','cs','dc','bonus']],left_on=['code','opp'],right_on=['code','opp_code'],how='inner')
         z=pre[pre.t==t].drop_duplicates('code').set_index('code'); q['t']=t
         for k in ('ep','own','cost','pos','web_name','chance'): q[k]=q.code.map(z[k])
         n=q.groupby('code').code.transform('size'); q['ep']=q.ep/n  # split FPL's weekly figure across a double
         H=pm[(pm.t<t)&(pm.t>=(off if t>off else 0))]; pg=H.groupby('code').agg(s=('pts','sum'),n=('pts','size')); q['ppg']=q.code.map(pg.s/pg.n).fillna(0); out.append(q)
-    return pd.concat(out)
+    return pd.concat(out).reset_index(drop=True) # a clean index: picking "the best row of each week" needs one
+def base_run(mm25=None):
+    """Forecasts without form for both seasons, each week using only what was known before it."""
+    odd=fit_minutes(pm,pre,range(5,39,2)); evn=fit_minutes(pm,pre,range(4,39,2)); mm25=mm25 or fit_minutes(pm,pre,range(4,39))
+    q=pd.concat([run(range(8,39),lambda t:odd if t%2==0 else evn),run(range(off+2,off+LAST+1),lambda t:mm25)]).reset_index(drop=True); q['x0']=q.x; q['f']=np.nan
+    for t in sorted(q.t.unique()): z=form_table(q,t); i=q.t==t; q.loc[i,'f']=q.code[i].map(z).fillna(0)
+    return q
 def score(q,name):
     r={}
     for lab,d in (('all',q),('likely starters',q[q.ps>=.6]),('top 100 by either model',q[(q.groupby('t').x.rank(ascending=False)<=100)|(q.groupby('t').ep.rank(ascending=False)<=100)])):
@@ -41,8 +48,9 @@ if __name__=='__main__':
     t0=time.time(); mm25=fit_minutes(pm,pre,range(4,39)); 
     # tuning season: cross-fit minutes on odd/even weeks so that it never sees the week it predicts
     odd=fit_minutes(pm,pre,range(5,39,2)); evn=fit_minutes(pm,pre,range(4,39,2))
-    a=run(range(8,39,2),lambda t:odd); sa=score(a,'2025/26 (tuning season)')
-    b=run(range(off+2,off+LAST+1),lambda t:mm25); sb=score(b,f'2026/27 GW2-{LAST} (never seen)'); print(time.time()-t0)
+    q0=base_run(mm25); q0.to_pickle(f'{OUT}/q0.pkl')
+    a=run(range(8,39,2),lambda t:odd,q0=q0); sa=score(a,'2025/26 (tuning season)'); score(q0[q0.t>off],'without form, for comparison')
+    b=run(range(off+2,off+LAST+1),lambda t:mm25,q0=q0); sb=score(b,f'2026/27 GW2-{LAST} (never seen)'); print('form weight now',round(form_weight(q0,off+LAST+1),3),time.time()-t0)
     for c,y in (('ps',b.start),('p60',b.mins>=60),('p90',b.mins>=90),('pcs',b.cs>0),('pdc',(b.dc>=b.pos.map(dict(GKP=999,DEF=10,MID=12,FWD=12))))): print(c); print(calib(b,c,y*1.).to_string())
     b['pg']=1-np.exp(-b.eg); b['pa']=1-np.exp(-b.ea); print(calib(b,'pg',(b.g>0)*1.).to_string()); print(calib(b,'pa',(b.a>0)*1.).to_string())
     print('sum check', b[['eg','g','ea','a','bon','bonus','pcs','cs','x','pts']].sum().round(1).to_dict()); print(b.groupby('pos')[['x','pts']].mean())

@@ -1,13 +1,25 @@
 # Data source audit
 
-Checked 31 December 2026.
+Checked 1 January 2027.
 
 | Source | Used for | Cost | Freshness | Licence and limits |
 |---|---|---|---|---|
-| FPL API, via the `randdalf/fplcache` archive | Prices, ownership, flags, xG, xA, rules, chip dates, price predictor | Free | Four snapshots a day | Archive is public domain (Unlicense). The data itself belongs to the Premier League and Opta |
+| FPL API, direct (`pipeline/live.mjs`, `snapshot.py`) | Current prices, ownership, flags, price meter | Free | Asked about twice an hour, and just after each price change | Undocumented. Needs no login |
+| FPL API, via the `randdalf/fplcache` archive | Past prices, ownership, flags, xG, xA, rules, chip dates. Fallback for today | Free | Four snapshots a day | Archive is public domain (Unlicense). The data itself belongs to the Premier League and Opta |
 | `olbauday/FPL-Core-Insights` | 2026/27 results, shots, box touches, penalties | Free | Twice a day | Author invites use and asks for a link back. No licence file |
-| `vaastav/Fantasy-Premier-League` | 2025/26 match rows, results since 2019/20 | Free | Finished seasons | MIT |
+| `vaastav/Fantasy-Premier-League` | Match rows for 2016/17 to 2025/26, results | Free | Finished seasons | MIT |
 | FPL API, direct | Team import in the hosted version | Free | Live | Undocumented, no CORS |
+
+## Prices
+
+- FPL changes prices once a day, at midnight UK time (09:00 in Korea in winter, 08:00 in summer).
+- The app asks FPL about every 30 minutes through GitHub, and a separate job (`.github/workflows/prices.yml`) waits for the midnight change and updates as soon as it appears. GitHub can start timed jobs late: one started 50 minutes late on 31 December. The app always shows when prices were last checked, and says so when that was before the latest change.
+- FPL's own meter shows who is close. Checked against this season's archive, readings within three hours of midnight at 100% or more were followed by 870 changes out of 873.
+- No price in the archive changed at any other time of day.
+
+## Past seasons
+
+Totals rebuilt from match rows match FPL's official totals for about 7,300 player-seasons, except 30 players in 2019/20 and one in 2024/25. Only Premier League matches count. `app/past.json` holds 489 current players and 39,914 appearances.
 
 ## Not used
 
@@ -35,6 +47,7 @@ FPL's terms page did not expose its text to the reader, so its clauses on automa
 
 ## Checks on every refresh
 
+- A price, flag or player count that looks wrong stops the live update, and the last good prices stay.
 - Minutes, goals, assists and starts rebuilt from match rows equal the official totals for all 695 players.
 - Points per player match the official total within bonus still being added.
 - Shot detail that is not published yet shows as missing, never as zero.

@@ -1,38 +1,48 @@
-# Puts the app on GitHub Pages. Runs on every change, and twice a day with fresh forecasts.
+# Puts the app on GitHub Pages. Runs on every change, and twice an hour for the latest prices and injury news.
+# The forecasts are rebuilt only when they are due: see due() in pipeline/live.mjs.
 name: Fantasy Edge
 on:
   push: { branches: [main] }
-  schedule: [{ cron: '20 8,18 * * *' }]
-  workflow_dispatch:
+  schedule: [{ cron: '7,37 * * * *' }]
+  workflow_dispatch: { inputs: { full: { description: 'Rebuild the forecasts too', type: boolean, default: true } } }
 permissions: { contents: write, pages: write, id-token: write }
 concurrency: { group: app, cancel-in-progress: false }
 jobs:
   app:
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    environment: { name: github-pages, url: '${{ steps.live.outputs.page_url }}' }
+    environment: { name: github-pages, url: '${{ steps.site.outputs.page_url }}' }
+    env: { LIVE: 'https://dwayneartry-art.github.io/fantasy-edge/live.json' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
-      - if: github.event_name != 'push'
+      - id: live
+        run: node pipeline/live.mjs live.json "$LIVE"
+      - id: go
+        run: echo "full=${{ github.event_name != 'push' && (inputs.full || steps.live.outputs.full == 'true') }}" >> "$GITHUB_OUTPUT"
+      - if: steps.go.outputs.full == 'true'
         uses: actions/setup-python@v5
         with: { python-version: '3.13', cache: pip, cache-dependency-path: requirements.txt }
       # If a download or a test fails, the run stops here and the live app keeps its last good data.
-      - if: github.event_name != 'push'
+      - if: steps.go.outputs.full == 'true'
         env: { FPL_TEAM_ID: '${{ vars.FPL_TEAM_ID }}' }
         run: |
           pip install -r requirements.txt
           [ -n "$FPL_TEAM_ID" ] || export FPL_TEAM_ID="$(cat team-id.txt 2>/dev/null || true)"
           bash pipeline/run.sh
+          node pipeline/live.mjs live.json "$LIVE"
+          npm test
           git config user.name "fantasy-edge-bot"; git config user.email "bot@users.noreply.github.com"
-          git add app/data.json app/hist.json forecasts; [ ! -f app/my-team.json ] || git add app/my-team.json
+          git add app/data.json app/hist.json app/past.json forecasts; [ ! -f app/my-team.json ] || git add app/my-team.json
           git diff --cached --quiet || (git commit -m "Refresh forecasts $(date -u +'%F %H:%M')" && git pull --rebase && git push)
-      - run: npm test
+      # On a price-only run nothing but live.json changes, and live.mjs has already checked that the app can plan with it.
+      - if: github.event_name == 'push'
+        run: npm test
       - run: |
-          mkdir site && cp -r app/. site/ && rm -f site/_headers
+          mkdir site && cp -r app/. site/ && rm -f site/_headers; [ ! -f live.json ] || cp live.json site/
           sed -i "s/'fe-dev'/'fe-${GITHUB_SHA::8}'/" site/sw.js
       - uses: actions/upload-pages-artifact@v3
         with: { path: site }
-      - id: live
+      - id: site
         uses: actions/deploy-pages@v4

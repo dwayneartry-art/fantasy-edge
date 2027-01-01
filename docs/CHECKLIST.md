@@ -1,6 +1,6 @@
 # What works, what doesn't
 
-Updated 31 December 2026. "Tested" means an automated test or a browser run covers it.
+Updated 1 January 2027. "Tested" means an automated test or a browser run covers it.
 
 | Section | Status | Notes |
 |---|---|---|
@@ -12,7 +12,9 @@ Updated 31 December 2026. "Tested" means an automated test or a browser run cove
 | 9 Sharing | Built, tested | Picture, text and link |
 | 10 Player database | Mostly | No effective ownership, post-shot xG or competing players |
 | 11 Clubs | Built, tested | No manager changes, travel or cup matches |
-| 12 Past meetings | Built, tested | Premier League only, since 2019/20 |
+| 12 Past meetings | Built, tested | Premier League only, since 2016/17 |
+| Player records | Built, tested | Blank runs, last returns, record by opponent, venue and season, for 489 current players |
+| "What if" box | Built, tested (test/whatif.js) | Typed doubts and ideas change the plan. No key needed. With a Claude key, questions it can't read go to Claude |
 | 13 Fixture difficulty | Built | Attack and defence. Save and DEFCON potential feed forecasts but have no ticker |
 | 14 to 21 Forecasts and simulation | Built, tested | No bookmaker odds |
 | 22 to 25 Curveball Picks | Built, tested | |
@@ -28,7 +30,7 @@ Updated 31 December 2026. "Tested" means an automated test or a browser run cove
 | 46 Floor and ceiling | Built | In player profiles and rankings |
 | 47 to 50 Swings, regression, roles, audit | Built | Roles are inferred from match data |
 | 51 Rotation | Built | |
-| 52 Prices | Partial | FPL's own predictor. No alerts or what-if prices |
+| 52 Prices | Built, tested | Checked about twice an hour and after each nightly change. FPL's own meter for what is next. No push alerts |
 | 53 Deadline alerts | Partial | Shown on Home. No push notifications |
 | 54 Mini-leagues | Partial | One rival at a time |
 | 55 to 57 Locked advice and review | Built, tested | First real review comes after GW19 |

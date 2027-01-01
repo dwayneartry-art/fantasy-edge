@@ -17,7 +17,7 @@ Unofficial. Not connected to the Premier League or FPL. It never changes your FP
 
 ## Where it runs
 
-GitHub Pages serves the app free from a public repository. `.github/workflows/app.yml` publishes every change and rebuilds the forecasts at 08:20 and 18:20 UTC. If a download or a test fails, the live app keeps its last good data. To refresh by hand, open **Actions**, **Fantasy Edge**, **Run workflow**.
+GitHub Pages serves the app free from a public repository. `.github/workflows/app.yml` publishes every change, fetches the latest prices and injury news about twice an hour, and rebuilds the forecasts when they are due: after 8 hours, every 3 hours on deadline day, or when there is news on a player people own. `prices.yml` waits for FPL's nightly price change and updates straight after it. If a download or a test fails, the live app keeps its last good data. To refresh by hand, open **Actions**, **Fantasy Edge**, **Run workflow**.
 
 - **Your FPL team:** put your team ID in `team-id.txt`. Each refresh saves your team from the last deadline, and the app offers it under Add my team. FPL teams are already public by ID.
 - **Screenshots:** tap **Add my team**, then choose screenshots of FPL's Transfers and Pick Team screens. The app fills in your players, bank, free transfers, chips, selling prices, captain and bench, and tells you what it could not see. They are read on the phone, free, with no key. The first time, the phone fetches the reader (about 7 MB) and keeps it.

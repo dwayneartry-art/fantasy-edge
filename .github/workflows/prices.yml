@@ -1,0 +1,20 @@
+# FPL changes prices once a day at midnight UK time. This starts early, waits for the change, then updates the app.
+# Two start times for summer and two for winter, because GitHub often starts scheduled jobs late.
+name: Price change
+on:
+  schedule: [{ cron: '11 21 * * *' }, { cron: '11 22 * * *' }, { cron: '41 22 * * *' }, { cron: '11 23 * * *' }]
+permissions: { contents: read, actions: write }
+concurrency: { group: price-change, cancel-in-progress: false }
+jobs:
+  wait:
+    runs-on: ubuntu-latest
+    timeout-minutes: 160
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - id: p
+        run: node pipeline/pricewatch.mjs
+      - if: steps.p.outputs.changed == 'true'
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh workflow run "Fantasy Edge" --ref main -f full=false

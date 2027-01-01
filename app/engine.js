@@ -117,33 +117,40 @@
   const values = s => { const V = {}; for (const p of D.players) V[p.id] = STYLE[s](p); return V; };
   const FTV = 1.2; /* what one saved transfer is assumed to be worth, in points */
   function plan(o) {
-    const H = Math.min(o.H || 5, D.hz), V = o.style && o.style !== 'points' ? values(o.style) : null, lock = new Set(o.lock || []), ban = new Set(o.ban || []), want = o.want || {}, minBank = o.minBank || 0, K = o.K || 9, B = o.beam || 26, L0 = o.first || 22, maxHit = o.maxHit ?? 8, maxT = o.maxT ?? 3;
-    const xs = (p, h) => { let s = 0; const v = V ? V[p.id] : p.x; for (let k = h; k < H; k++) s += v[k]; return s; }, key = s => s.pl.map(p => p.id).sort((a, b) => a - b).join() + '|' + s.ft + '|' + s.bank;
-    const clubs = o.clubs && o.clubs.length ? new Set(o.clubs) : null, wantIds = new Set(Object.keys(want).map(Number)), buy = { ...(o.buy || {}) };
+    const H = Math.min(o.H || 5, D.hz), V = o.style && o.style !== 'points' ? values(o.style) : null, lock = new Set(o.lock || []), ban = new Set(o.ban || []), want = o.want || {}, minBank = o.minBank || 0, K = o.K || 9, B = o.beam || 32, L0 = o.first || 30, maxHit = o.maxHit ?? 8, maxT = o.maxT ?? 3, CASH = o.cashRate ?? .03, CN = o.cashN ?? 20;
+    const xs = (p, h) => { let s = 0; const v = V ? V[p.id] : p.x; for (let k = h; k < H; k++) s += v[k]; return s; };
+    /* each squad gets a number that is the same whatever order its players are in, so repeats are spotted quickly */
+    const rk = rng(77), hk = {}; for (const i in P) hk[i] = Math.floor(rk() * 2 ** 44); const sig = pl => { let t = 0; for (const p of pl) t += hk[p.id]; return t; };
+    const clubs = o.clubs && o.clubs.length ? new Set(o.clubs) : null, wantIds = new Set(Object.keys(want).map(Number)), sell = new Set(o.sell || []), buy = { ...(o.buy || {}) }; for (const i of sell) { lock.delete(i); ban.add(i); }
     let F = [{ pl: o.ids.map(i => P[i]), bank: o.bank, ft: o.ft, score: 0, real: 0, wk: [], buy, bought: {} }]; const lists = [];
     for (let h = 0; h < H; h++) lists.push([0, 1, 2, 3, 4].map(p => byPos[p].filter(x => !ban.has(x.id) && (x.x[h] > .8 || wantIds.has(x.id)) && (!clubs || clubs.has(x.t) || wantIds.has(x.id))).map(x => [xs(x, h), x]).sort((a, b) => b[0] - a[0]).map(x => x[1])));
     const due = (s, h) => [...wantIds].filter(i => want[i] <= h && !s.pl.some(p => p.id === i));
-    const short = (s, h) => { let z = 0; for (const i of wantIds) { if (want[i] < h || s.pl.some(p => p.id === i)) continue; const q = P[i]; let m = 0; for (const p of s.pl) if (p.p === q.p && !lock.has(p.id) && !wantIds.has(p.id)) m = Math.max(m, sellPrice(s.buy[p.id], p.cost)); z += Math.max(0, q.cost - s.bank - m) * 1.5; } return z; };
+    const short = (s, h) => { let z = 0; for (const i of wantIds) { if (want[i] < h || s.pl.some(p => p.id === i)) continue; const q = P[i]; let m = 0; for (const p of s.pl) if (p.p === q.p && !lock.has(p.id) && !wantIds.has(p.id)) m = Math.max(m, sellPrice((s.buy || s.from.buy)[p.id], p.cost)); z += Math.max(0, q.cost - s.bank - m) * 1.5; } return z; };
     function swaps(s, h, need) {
-      const cl = {}, r = [], base = s.pl; for (const p of base) cl[p.t] = (cl[p.t] || 0) + 1; const inSq = new Set(base.map(p => p.id));
+      const cl = {}, r = [], base = s.pl, k0 = s.key ?? (s.key = sig(base)); for (const p of base) cl[p.t] = (cl[p.t] || 0) + 1; const inSq = new Set(base.map(p => p.id));
       for (let k = 0; k < 15; k++) {
-        const out = base[k]; if (lock.has(out.id) || wantIds.has(out.id) || s.bought[out.id] === h) continue; const cash = s.bank + sellPrice(s.buy[out.id], out.cost) - minBank; let c = 0;
-        const L = need.length ? need.map(i => P[i]).filter(p => p.p === out.p) : lists[h][out.p];
-        for (const q of L) { if (c >= K) break; if (inSq.has(q.id) || q.cost > cash || (q.t !== out.t && (cl[q.t] || 0) >= CLUB)) continue; if (s.sold && s.sold[q.id] === h) continue; if (wantIds.has(q.id) && want[q.id] > h && !need.length) continue; c++; const pl = base.slice(); pl[k] = q; r.push({ pl, bank: cash - q.cost + minBank, ft: s.ft, score: s.score, real: s.real, wk: s.wk, buy: { ...s.buy, [q.id]: q.cost }, bought: { ...s.bought, [q.id]: h }, sold: { ...(s.sold || {}), [out.id]: h }, mv: [...(s.mv || []), [out.id, q.id]], f: horizon(pl, h, H, V) }); }
+        const out = base[k]; if (h === 0 && !need.length && sell.size && !sell.has(out.id) && base.some(p => sell.has(p.id))) continue; /* must-sells go first */ if (lock.has(out.id) || wantIds.has(out.id) || s.bought[out.id] === h) continue; const cash = s.bank + sellPrice(s.buy[out.id], out.cost) - minBank; let c = 0;
+        /* players who must come in now; if money is short, also cheaper swaps elsewhere that free it */
+        const must = need.map(i => P[i]).filter(p => p.p === out.p), L = need.length ? [...must, ...lists[h][out.p].filter(q => q.cost < out.cost)] : lists[h][out.p];
+        for (const q of L) { if (c >= K) break; if (inSq.has(q.id) || q.cost > cash || (q.t !== out.t && (cl[q.t] || 0) >= CLUB)) continue; if (s.sold && s.sold[q.id] === h) continue; if (wantIds.has(q.id) && want[q.id] > h && !need.length) continue; c++; const key = k0 - hk[out.id] + hk[q.id], pl = base.slice(); pl[k] = q; let f = val.get(key); if (f === undefined) val.set(key, f = horizon(pl, h, H, V)); r.push({ pl, key, from: s, out: out.id, in: q.id, inCost: q.cost, h, bank: cash - q.cost + minBank, f }); }
       }
       return r;
     }
-    let peek = 0;
+    /* fill in the history only for the squads worth keeping */
+    const full = c => { const s = c.from; if (!s) return c; c.ft = s.ft; c.score = s.score; c.real = s.real; c.wk = s.wk; c.buy = { ...s.buy, [c.in]: c.inCost }; c.bought = { ...s.bought, [c.in]: c.h }; c.sold = { ...(s.sold || {}), [c.out]: c.h }; c.mv = [...(s.mv || []), [c.out, c.in]]; c.from = null; return c; };
+    let val = new Map();
     for (let h = 0; h < H; h++) {
-      const N = [], seen = new Set();
-      const close = (s, n) => { if (o.n0 != null && h === 0 && n !== o.n0) return; if (due(s, h).length) return; const hit = 4 * Math.max(0, n - s.ft); if (h > 0 && hit > 0 && !o.futureHits) return; if (hit > maxHit) return; const e = fast(s.pl, h, V), r = V ? fast(s.pl, h) : e, t = { pl: s.pl, bank: s.bank, ft: Math.min(FTCAP, Math.max(0, s.ft - n) + 1), buy: s.buy, bought: s.bought, score: s.score + e - hit, real: s.real + r - hit, wk: [...s.wk, { h, mv: s.mv || [], hit, ev: r, bank: s.bank, ids: s.pl.map(p => p.id), ft: s.ft, n }] }; const kk = key(t); if (seen.has(kk)) return; seen.add(kk); t.rank = t.score + horizon(t.pl, h + 1, H, V) + FTV * t.ft - short(t, h + 1); N.push(t); };
+      const N = [], seen = new Set(); val = new Map();
+      const close = (s, n) => { if (o.n0 != null && h === 0 && n !== o.n0) return; if (due(s, h).length || h === 0 && sell.size && s.pl.some(p => sell.has(p.id))) return; const hit = 4 * Math.max(0, n - s.ft); if (h > 0 && hit > 0 && !o.futureHits) return; if (hit > maxHit) return; const e = fast(s.pl, h, V), r = V ? fast(s.pl, h) : e, t = { pl: s.pl, key: s.key, bank: s.bank, ft: Math.min(FTCAP, Math.max(0, s.ft - n) + 1), buy: s.buy, bought: s.bought, score: s.score + e - hit, real: s.real + r - hit, wk: [...s.wk, { h, mv: s.mv || [], hit, ev: r, bank: s.bank, ids: s.pl.map(p => p.id), ft: s.ft, n }] }; const kk = (t.key ?? (t.key = sig(t.pl))) + '|' + t.ft + '|' + t.bank; if (seen.has(kk)) return; seen.add(kk); t.rank = t.score + horizon(t.pl, h + 1, H, V) + FTV * t.ft - short(t, h + 1); N.push(t); };
       for (const s of F) {
         s.mv = []; s.sold = null; close(s, 0); let L = [s]; const cap = Math.min(maxT, o.n0 != null && h === 0 ? o.n0 : 9, s.ft + (h === 0 || o.futureHits ? Math.floor(maxHit / 4) : 0));
-        for (let n = 1; n <= cap; n++) { const C = []; for (const c of L) { const need = due(c, h); C.push(...swaps(c, h, need)); peek++; } C.sort((a, b) => (b.f - short(b, h)) - (a.f - short(a, h))); const u = new Set(); L = []; for (const c of C) { const k = c.pl.map(p => p.id).sort((a, b) => a - b).join(); if (u.has(k)) continue; u.add(k); L.push(c); if (L.length >= (h === 0 ? L0 : 6)) break; } for (const c of L) close(c, n); if (!L.length) break; }
+        for (let n = 1; n <= cap; n++) { const C = []; for (const c of L) { const need = due(c, h); for (const x of swaps(c, h, need)) { /* enough moves must be left for everyone still to come in or go out */ if ((need.length || sell.size && h === 0) && due(x, h).length + (h === 0 && sell.size ? x.pl.filter(p => sell.has(p.id)).length : 0) > cap - n) continue; C.push(x); } } const u = new Set(); L = []; const take = (rate, m) => { for (const c of C) c.v = c.f - (wantIds.size ? short(c, h) : 0) + rate * c.bank; C.sort((a, b) => b.v - a.v); let t = 0; for (const c of C) { if (t >= m) break; if (u.has(c.key)) continue; u.add(c.key); L.push(full(c)); t++; } };
+          take(0, h === 0 ? L0 : 6); /* the best as they stand, then the best once the money left over is spent well */ if (h === 0 && CN) { take(CASH * H, CN); take(CASH * 2 * H, CN >> 1); } for (const c of L) close(c, n); if (!L.length) break; }
       }
       N.sort((a, b) => b.rank - a.rank); F = N.slice(0, h === 0 ? B * 2 : B); if (!F.length) return null;
     }
-    F.sort((a, b) => b.rank - a.rank); const b = F[0]; return { weeks: b.wk, net: b.real, hits: sum(b.wk, w => w.hit), gross: b.real + sum(b.wk, w => w.hit), ft: b.ft, H, rank: b.rank, alt: F.slice(1, 6).map(x => ({ weeks: x.wk, net: x.real })) };
+    F.sort((a, b) => b.rank - a.rank); const b = F[0]; return { weeks: b.wk, net: b.real, hits: sum(b.wk, w => w.hit), gross: b.real + sum(b.wk, w => w.hit), ft: b.ft, H, rank: b.rank, alt: F.slice(1, 6).map(x => ({ weeks: x.wk, net: x.real })),
+      /* the best plan for each different set of moves this week, so near-ties can be shown */ firsts: (() => { const m = new Map(); for (const x of F) { const k = x.wk[0].mv.map(a => a.join('>')).sort().join(); if (!m.has(k)) m.set(k, { weeks: x.wk, net: x.real, rank: x.rank, ft: x.ft, hits: sum(x.wk, w => w.hit), gross: x.real + sum(x.wk, w => w.hit), H }); } return [...m.values()].slice(0, 6); })() };
   }
 
   /* ---------- best 15 from scratch (Wildcard and Free Hit) ---------- */

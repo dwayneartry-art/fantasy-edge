@@ -1,9 +1,10 @@
 /* Football insight on top of engine.js: match logs, team form, head to head, verdicts, squad audit, strategies.
    Every number comes from data.json or hist.json. Loaded by the page, worker.js and the tests. */
 (function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(require('./engine.js')); else root.FA = make(root.FE); })(typeof self !== 'undefined' ? self : this, function (FE) {
-  let H = null; const sum = (a, f) => a.reduce((s, x) => s + f(x), 0), D = () => FE.D, P = id => FE.P[id], T = id => D().teams.find(t => t.id == id), mean = a => a.length ? sum(a, x => x) / a.length : 0;
+  let H = null, Z = null; const sum = (a, f) => a.reduce((s, x) => s + f(x), 0), D = () => FE.D, P = id => FE.P[id], T = id => D().teams.find(t => t.id == id), mean = a => a.length ? sum(a, x => x) / a.length : 0;
   const COL = 'gw opp home mins start g a xg xa cs gc dc sv bonus yc pts shots sot box kp bcm pk'.split(' ');
-  const setHist = h => { H = h; return api; };
+  const setHist = h => { H = h; return api; }, setPast = z => { Z = z; return api; };
+  const hasPast = () => !!Z, clubName = (code, short) => { const c = Z && Z.clubs[code]; return c ? c[short ? 0 : 1] : 'a former club'; };
   /* ---------- players ---------- */
   function logs(id, o = {}) { let r = ((H && H.p[id]) || []).map(x => Object.fromEntries(COL.map((c, i) => [c, x[i]]))); if (o.venue === 'home') r = r.filter(x => x.home); if (o.venue === 'away') r = r.filter(x => !x.home); if (o.played) r = r.filter(x => x.mins > 0); return o.last ? r.slice(-o.last) : r; }
   function agg(id, o) {
@@ -22,9 +23,9 @@
     if (now == null || was == null) { k = 'thin'; t = 'Too few minutes this season to judge a trend.'; }
     else if (now < was * .6 && was > .15) { k = 'fading'; t = `Chances are drying up: ${now.toFixed(2)} expected goals and assists per 90 in the last 5, down from ${was.toFixed(2)}.`; }
     else if (m5 < mb - 25 && mb > 45) { k = 'minutes'; t = `Losing minutes: ${Math.round(m5)} a match in the last 5, down from ${Math.round(mb)}.`; }
-    else if (gap > .9 && now >= was * .8) { k = 'unlucky'; t = `Unlucky rather than out of form: ${gap.toFixed(1)} fewer goals and assists than his last 5 matches were worth.`; }
+    else if (gap > .9 && now >= was * .8) { k = 'unlucky'; t = `Unlucky lately: ${gap.toFixed(1)} fewer goals and assists than his chances in the last 5 were worth.`; }
     else if (now > was * 1.4 && now > .3) { k = 'rising'; t = `Getting more chances: ${now.toFixed(2)} expected goals and assists per 90 in the last 5, up from ${was.toFixed(2)}.`; }
-    else if (gap < -1.6) { k = 'hot'; t = `Running hot: ${(-gap).toFixed(1)} more goals and assists than his last 5 matches were worth.`; }
+    else if (gap < -1.6) { k = 'hot'; t = `Running hot: ${(-gap).toFixed(1)} more goals and assists than his chances in the last 5 were worth.`; }
     return { k, t, now, was, gap, m5, mb };
   }
   const fixOf = (t, gw) => D().fx.filter(f => f[0] === gw && (f[1] === t || f[2] === t)).map(f => { const h = f[1] === t; return { gw, opp: h ? f[2] : f[1], home: h, lf: h ? f[6] : f[7], la: h ? f[7] : f[6], kick: f[3], gf: h ? f[4] : f[5], ga: h ? f[5] : f[4], xf: h ? f[8] : f[9], xa: h ? f[9] : f[8] }; });
@@ -78,7 +79,7 @@
   const phi = z => { const t = 1 / (1 + .2316419 * Math.abs(z)), d = .3989423 * Math.exp(-z * z / 2), p = d * t * (.3193815 + t * (-.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return z > 0 ? 1 - p : p; };
   /* chance that one plan outscores another: this gameweek is simulated move by move, later weeks assume the same spread */
   function beats(S, A, B, dNet, n) { const a = FE.scoreTeam(A, S), b = FE.scoreTeam(B, S); let m = 0, v = 0; for (let i = 0; i < S.n; i++) m += a[i] - b[i]; m /= S.n; for (let i = 0; i < S.n; i++) v += (a[i] - b[i] - m) ** 2; const sd = Math.sqrt(v / S.n * n); return sd < .01 ? null : phi(dNet / sd); }
-  const MARGIN = { roll: 1, hit: 2, line: .6, cap: .3 };
+  const MARGIN = { roll: 1, hit: 2, line: .6, cap: .3, tie: 1 };
   /* Keep the manager's own starters and captain when the model prefers someone else by less than it can reliably tell apart. */
   function settle(ids, base) {
     const L = FE.lineup(ids); if (!base) return { L, kept: [] }; const xi = L.xi.slice(), be = L.bench.slice(), kept = [];
@@ -87,18 +88,30 @@
     const g = be.filter(i => P(i).p === 1), o = be.filter(i => P(i).p > 1).sort((a, b) => P(b).x[0] - P(a).x[0]), r = xi.slice().sort((a, b) => P(b).x[0] - P(a).x[0]); let cap = r[0], capKept = null; if (base.cap !== cap && xi.includes(base.cap) && P(cap).x[0] - P(base.cap).x[0] < MARGIN.cap) { capKept = { over: cap, d: P(cap).x[0] - P(base.cap).x[0] }; cap = base.cap; }
     return { L: { xi, bench: [...g, ...o], cap, vc: r.find(i => i !== cap) }, kept, capKept };
   }
-  function analyse(sq, pr = {}) {
-    const n = Math.min(pr.H || 5, D().hz), o = { ids: sq.ids, bank: sq.bank, ft: sq.ft, buy: sq.buy, H: n, lock: pr.lock, ban: pr.ban, want: pr.want, clubs: pr.clubs, minBank: pr.minBank || 0, style: pr.style || 'points' }, maxHit = pr.maxHit ?? 8, opt = [];
-    for (let k = 0; k <= Math.min(5, sq.ft + Math.floor(maxHit / 4), pr.maxT ?? 5); k++) { const p = FE.plan({ ...o, n0: k, maxT: Math.max(k, 2), maxHit }); if (p) opt.push({ n: k, ...p, now: p.weeks[0].mv, hit: p.weeks[0].hit }); }
+  /* ---------- "what if" views ----------
+     form: counts recent form twice as heavily as the tests support, for a manager who trusts it more. boost: his own hunch about a player.
+     Forecasts are changed only while the plan is worked out, then put back. */
+  let deep = 0; function lens(pr, f) {
+    if (deep || !(pr.form || pr.boost && Object.keys(pr.boost).length)) return f(); const was = []; deep++;
+    try { for (const p of D().players) { const b = pr.boost?.[p.id], fa = pr.form && p.fa; if (!b && !fa) continue; was.push([p, p.x]); p.x = p.x.map((v, h) => Math.max(0, v + (fa && h < fa.length ? fa[h] : 0)) * (b || 1)); } return f(); } finally { deep--; for (const [p, x] of was) p.x = x; }
+  }
+  const analyse = (sq, pr = {}) => lens(pr, () => analyse0(sq, pr)), strategies = (sq, pr = {}) => lens(pr, () => strategies0(sq, pr));
+  function analyse0(sq, pr) {
+    const n = Math.min(pr.H || 5, D().hz), o = { ids: sq.ids, bank: sq.bank, ft: sq.ft, buy: sq.buy, H: n, lock: pr.lock, ban: pr.ban, want: pr.want, sell: pr.sell, clubs: pr.clubs, minBank: pr.minBank || 0, style: pr.style || 'points' }, maxHit = Math.max(pr.maxHit ?? 8, pr.n === 'hit' ? 4 : pr.n != null ? 4 * Math.max(0, pr.n - sq.ft) : 0), opt = [];
+    for (let k = 0; k <= Math.min(5, sq.ft + Math.floor(maxHit / 4), Math.max(pr.maxT ?? 5, pr.n === 'hit' ? sq.ft + 1 : pr.n ?? 0)); k++) { const p = FE.plan({ ...o, n0: k, maxT: Math.max(k, 2), maxHit }); if (p) opt.push({ n: k, ...p, now: p.weeks[0].mv, hit: p.weeks[0].hit }); }
     if (!opt.length) return { fail: true, options: [] };
-    const free = opt.filter(x => !x.hit), roll = opt.find(x => x.n === 0); let best = free.slice().sort((a, b) => b.rank - a.rank)[0] || opt[0]; if (roll && best.n && best.rank - roll.rank < MARGIN.roll) best = roll; const nohit = best, top = opt.slice().sort((a, b) => b.rank - a.rank)[0]; if (top.hit && top.rank - best.rank >= MARGIN.hit) best = top;
-    const L0 = sq.L && FE.validXI(sq.L.xi) ? sq.L : FE.lineup(sq.ids), R = FE.lineup(sq.ids), st = settle(best.weeks[0].ids, sq.L ? L0 : null), after = st.L, need = new Set([...sq.ids, ...opt.flatMap(x => x.weeks[0].ids)]), S = FE.simulate(3000, 11, [...need]);
+    const free = opt.filter(x => !x.hit), roll = opt.find(x => x.n === 0); let best = free.slice().sort((a, b) => b.rank - a.rank)[0] || opt[0]; if (roll && best.n && best.rank - roll.rank < MARGIN.roll) best = roll; const nohit = best, top = opt.slice().sort((a, b) => b.rank - a.rank)[0]; if (top.hit && top.rank - best.rank >= MARGIN.hit) best = top; if (pr.n != null) best = pr.n === 'hit' ? opt.filter(x => x.hit).sort((a, b) => b.rank - a.rank)[0] || best : opt.find(x => x.n === pr.n) || best; /* the manager chose how many moves to make */
+    /* Plans within a point of each other over several weeks are a tie. Then prefer the one that sells fewer popular players, because being wrong about them costs more. */
+    const same = x => x.weeks[0].mv.map(m => m.join('>')).sort().join(), risk = x => sum(x.weeks[0].mv, m => P(m[0]).own - P(m[1]).own * .5), ties = []; if (best && best.weeks[0].mv.length && !best.hit) { const seen = new Set([same(best)]); for (const x of opt) for (const f of [x, ...(x.firsts || [])]) if (f.weeks[0].mv.length && !f.weeks[0].hit && (pr.n == null || f.weeks[0].mv.length === pr.n) && !seen.has(same(f)) && best.rank - f.rank < MARGIN.tie) { seen.add(same(f)); ties.push({ mv: f.weeks[0].mv, d: best.rank - f.rank, risk: risk(f), f }); } ties.sort((a, b) => a.d - b.d); }
+    let tied = null; if (ties.length && ['points', 'safe'].includes(pr.style || 'points')) { const z = ties.slice().sort((a, b) => a.risk - b.risk)[0]; if (z.risk < risk(best) - 15) { const n = z.mv.length, old = best, k = opt.findIndex(o => o.n === n); tied = { mv: old.weeks[0].mv, d: z.d }; best = { ...z.f, n, now: z.mv, hit: 0 }; k < 0 ? opt.push(best) : opt[k] = best; } }
+    const near = tied ? { mv: tied.mv, d: tied.d, over: 1 } : ties.length ? { mv: ties[0].mv, d: -ties[0].d } : null; for (const x of opt) delete x.firsts;
+    const L0 = sq.L && FE.validXI(sq.L.xi) ? sq.L : FE.lineup(sq.ids), R = FE.lineup(sq.ids), st = settle(best.weeks[0].ids, sq.L ? L0 : null), after = st.L; if (pr.cap && after.xi.includes(pr.cap) && after.cap !== pr.cap) { if (after.vc === pr.cap) after.vc = after.cap; after.cap = pr.cap; st.capKept = null; } const need = new Set([...sq.ids, ...opt.flatMap(x => x.weeks[0].ids)]), S = FE.simulate(3000, 11, [...need]);
     const ref = roll || nohit; for (const x of opt) { x.L = FE.lineup(x.weeks[0].ids); let c = 0, be = null; x.cum = x.weeks.map((w, h) => { c += w.ev - w.hit - (ref.weeks[h].ev - ref.weeks[h].hit); if (be == null && c > 0 && x !== ref) be = D().next + h; return c; }); x.even = be; x.win = x === ref ? null : beats(S, x.L, ref.L || (ref.L = FE.lineup(ref.weeks[0].ids)), x.net - ref.net, n); x.gain = x.net - ref.net; x.vsFree = x.net - nohit.net; }
     const d = (l, c) => { const z = FE.dist(FE.scoreTeam(l, S, c)); const e = {}; for (const t of [40, 50, 60, 70, 80]) e[t] = z.ge(t); return { ...z, ge: null, at: e }; };
-    return { n, options: opt, best: best.n, nohit: nohit.n, ref: ref.n, mine: { L: L0, ev: FE.evLineup(L0), d: d(L0) }, rec: { L: R, ev: FE.evLineup(R), d: d(R) }, after: { L: after, ev: FE.evLineup(after), d: d(after), ids: best.weeks[0].ids, hit: best.hit, kept: st.kept, capKept: st.capKept || null } };
+    return { n, near, options: opt, best: best.n, nohit: nohit.n, ref: ref.n, mine: { L: L0, ev: FE.evLineup(L0), d: d(L0) }, rec: { L: R, ev: FE.evLineup(R), d: d(R) }, after: { L: after, ev: FE.evLineup(after), d: d(after), ids: best.weeks[0].ids, hit: best.hit, kept: st.kept, capKept: st.capKept || null } };
   }
-  function strategies(sq, pr = {}) {
-    const base = analyse(sq, pr), n = base.n, o = { ids: sq.ids, bank: sq.bank, ft: sq.ft, buy: sq.buy, H: n, lock: pr.lock, ban: pr.ban, want: pr.want, clubs: pr.clubs, minBank: pr.minBank || 0, maxHit: 0 }, by = k => base.options.find(x => x.n === k), roll = by(base.ref), out = [], seen = {};
+  function strategies0(sq, pr) {
+    const base = analyse(sq, pr), n = base.n, o = { ids: sq.ids, bank: sq.bank, ft: sq.ft, buy: sq.buy, H: n, lock: pr.lock, ban: pr.ban, want: pr.want, sell: pr.sell, clubs: pr.clubs, minBank: pr.minBank || 0, maxHit: 0 }, by = k => base.options.find(x => x.n === k), roll = by(base.ref), out = [], seen = {};
     const put = (name, p, line) => { if (!p) return; const m = p.weeks[0].mv, k = m.map(x => x.join('>')).sort().join('|') || 'roll', h = p.weeks[0].hit; if (seen[k]) { seen[k].also.push(name); return; } out.push(seen[k] = { name, also: [], line, mv: m, hit: h, net: p.net, gain: p.net - roll.net, bank: p.weeks[0].bank, weeks: p.weeks, ft: p.ft }); };
     put('Recommended', by(base.best), 'Highest expected points once hits and saved transfers are counted.'); put('No hits', by(base.nohit), 'Best plan using free transfers only.'); if (base.ref === 0) put('Roll', roll, 'Save the transfer and use it later.');
     put('Safe', FE.plan({ ...o, style: 'safe' }), 'Favours players who start and last past the hour.'); put('Aggressive', FE.plan({ ...o, style: 'upside' }), 'Favours players with the best chance of 10 points or more.'); put('Differential', FE.plan({ ...o, style: 'differential' }), 'Favours players under 10% ownership.');
@@ -140,6 +153,57 @@
     /* say why it can't be done */
     const c = cl(sq.ids.filter(i => !lock.has(i) ? false : true)), full = need.map(g => g.clubs?.length === 1 && c[g.clubs[0]] >= 3 ? g.clubs[0] : null).find(Boolean); return { ok: false, n, why: full ? 'club' : 'money', club: full, list: [], cheapest: need.map((g, k) => Math.min(...pool[k].map(p => p.cost))) };
   }
-  const api = { setHist, meet, logs, agg, streaks, trend, settle, fixOf, run, fdr, probs, results, record, runs, table, h2h, reasons, flag, bestSwap, verdict, closeCalls, audit, analyse, strategies, category, curveballs, curveOfWeek, swings, regression, club90, roles, rotation, prices, template, sample, T, EVS, MARGIN };
+  /* ---------- a player's long-term record ----------
+     Joins this season to every earlier Premier League appearance since 2016/17. "Return" means a goal or assist, or a clean sheet for goalkeepers and defenders.
+     Streaks count matches of 45 minutes or more, so a late substitute appearance does not break or extend one. */
+  function career(id) {
+    const p = P(id), now = Z ? Z.seasons.length : 0, old = Z && Z.p[id] ? Z.p[id].map(r => ({ s: r[0], gw: r[1], opp: r[2], home: r[3], mins: r[4], g: r[5], a: r[6], cs: r[7], pts: r[8] })) : [], cur = logs(id, { played: true }).map(x => ({ s: now, gw: x.gw, opp: T(x.opp).c, home: x.home, mins: x.mins, g: x.g, a: x.a, cs: x.cs, pts: x.pts, now: true }));
+    const all = [...old, ...cur], ret = r => r.g + r.a > 0 || p.p <= 2 && r.cs > 0 && r.mins >= 60; return { all, now, ret, seasons: [...new Set(all.map(r => r.s))], name: s => s === now ? '2026/27' : Z.seasons[s].replace('-', '/') };
+  }
+  function droughts(id) {
+    const c = career(id), g = c.all.filter(r => r.mins >= 45), b = g.map(r => !c.ret(r)), n = g.length, runs = []; let k = 0, from = 0;
+    b.forEach((x, i) => { if (x) { if (!k) from = i; k++; } else { if (k) runs.push({ k, from, to: i - 1 }); k = 0; } }); const cur = k, all = k ? [...runs, { k, from, to: n - 1, open: true }] : runs, max = all.reduce((m, r) => r.k > (m?.k || 0) ? r : m, null);
+    /* what happened in the very next match, every time he had gone at least this many without a return */
+    const after = m => { let t = 0, h = 0, z = 0; for (let i = 0; i < n; i++) { if (z >= m) { t++; if (!b[i]) h++; } z = b[i] ? z + 1 : 0; } return { n: t, hit: h }; };
+    return { n, cur, max: max ? max.k : 0, maxAt: max ? { ...max, season: c.name(g[max.from].s) } : null, reached: m => all.filter(r => r.k >= m).length, after, rate: n ? 1 - b.filter(Boolean).length / n : 0, hits: n - b.filter(Boolean).length, seasons: [...new Set(g.map(r => r.s))].length, first: n ? c.name(g[0].s) : null, prevMax: runs.reduce((m, r) => Math.max(m, r.k), 0) };
+  }
+  const avg = (r, f) => r.length ? sum(r, f) / r.length : null;
+  function lasts(id) { const c = career(id), f = q => { for (let i = c.all.length - 1; i >= 0; i--) if (q(c.all[i])) { const r = c.all[i]; return { ...r, season: c.name(r.s), ago: c.all.length - 1 - i }; } return null; }; return { goal: f(r => r.g > 0), assist: f(r => r.a > 0), cs: f(r => r.cs > 0), haul: f(r => r.pts >= 10), ret: f(c.ret), best: (b => b && { ...b, season: c.name(b.s) })(c.all.reduce((m, r) => !m || r.pts > m.pts ? r : m, null)), hauls: c.all.filter(r => r.pts >= 10).length, haulsNow: c.all.filter(r => r.now && r.pts >= 10).length, apps: c.all.length }; }
+  function against(id, opp) { const c = career(id), code = T(opp).c, r = c.all.filter(x => x.opp === code), m = r.filter(x => x.mins >= 45); return { n: r.length, g: sum(r, x => x.g), a: sum(r, x => x.a), cs: sum(r, x => x.cs), ppg: avg(r, x => x.pts), list: r.slice().reverse().map(x => ({ ...x, season: c.name(x.s) })), full: m.length }; }
+  function venues(id) { const c = career(id), q = (r, h) => { const z = r.filter(x => !!x.home === h && x.mins >= 45); return { n: z.length, ppg: avg(z, x => x.pts), ret: z.length ? z.filter(c.ret).length / z.length : null, g: sum(z, x => x.g), a: sum(z, x => x.a) }; }, now = c.all.filter(x => x.now); return { home: q(now, true), away: q(now, false), homeAll: q(c.all, true), awayAll: q(c.all, false) }; }
+  function bySeason(id) { const c = career(id); return c.seasons.slice().reverse().map(s => { const r = c.all.filter(x => x.s === s); return { season: c.name(s), apps: r.length, mins: sum(r, x => x.mins), g: sum(r, x => x.g), a: sum(r, x => x.a), cs: sum(r, x => x.cs), pts: sum(r, x => x.pts), ppg: avg(r, x => x.pts), hauls: r.filter(x => x.pts >= 10).length }; }); }
+  /* chance of at least one return in each of the next n gameweeks, from this week's chances scaled to each fixture */
+  function returnChance(id, n = 5) { const p = P(id), f0 = fixOf(p.t, D().next), out = []; for (let h = 0; h < Math.min(n, D().hz); h++) { const fs = fixOf(p.t, D().next + h); let miss = 1; for (const f of fs) { const b = f0[0] || { lf: 1.4, la: 1.4 }, s = h === 0 ? 1 : p.ps > .05 ? p.s[h] / p.ps : 0, l = (p.eg + p.ea) / Math.max(1, f0.length) * f.lf / b.lf * s, cs = p.p <= 2 ? Math.min(.95, p.p60 * s) * Math.exp(-f.la * .97) : 0; miss *= Math.exp(-l) * (1 - cs); } out.push(1 - miss); } return { each: out, any: 1 - out.reduce((m, x) => m * (1 - x), 1) }; }
+  /* where he stands among regular starters in his position, 1 = best */
+  const starters = p => FE.byPos[p.p].filter(x => x.ps > .6 || x.id === p.id), pctl = (p, f) => { const a = starters(p).map(f).filter(x => x != null), v = f(p); return v == null || a.length < 5 ? null : a.filter(x => x < v).length / (a.length - 1 || 1); };
+  const last5 = id => { const r = logs(id, { played: true, last: 5 }); return r.length ? { n: r.length, pts: sum(r, x => x.pts), ppg: sum(r, x => x.pts) / r.length, g: sum(r, x => x.g), a: sum(r, x => x.a), from: r[0].gw, to: r[r.length - 1].gw } : null; };
+  function state(id) {
+    const p = P(id), l = last5(id), f = flag(p); if (f === 2) return { k: 'out', t: 'Out', d: p.news || 'Not expected to play.' }; if (!l || l.n < 3) return { k: 'thin', t: 'Too early to say', d: `Only ${l ? l.n : 0} appearance${l && l.n === 1 ? '' : 's'} this season.`, l };
+    const fr = pctl(p, x => last5(x.id)?.ppg), ou = pctl(p, x => EVS(x, 0, 5)), hot = fr >= .8, cold = fr <= .3, hi = ou >= .75, lo = ou <= .4, rank = starters(p).filter(x => EVS(x, 0, 5) > EVS(p, 0, 5)).length + 1, ps = { 1: 'goalkeepers', 2: 'defenders', 3: 'midfielders', 4: 'forwards' }[p.p];
+    const form = hot ? 'In form' : cold ? (p.p > 2 && trend(id).k === 'unlucky' ? 'Unlucky lately' : 'Low scores lately') : 'Steady', next = hi ? 'good outlook' : lo ? 'weak outlook' : 'fair outlook', k = hot && !lo ? 'go' : hi ? 'go' : cold && lo ? 'stop' : 'wait';
+    const d = `${l.pts} points in his last ${l.n} matches${fr != null ? `, ${fr >= .5 ? `better than ${Math.round(fr * 100)}%` : `lower than ${Math.round((1 - fr) * 100)}%`} of regular ${ps}` : ''}. Forecast ${EVS(p, 0, 5).toFixed(1)} over the next 5, number ${rank} of ${starters(p).length} regular ${ps}.`;
+    return { k, t: `${form}, ${next}`, d, l, fr, ou, rank, of: starters(p).length };
+  }
+  /* facts for the "why" lists: each one comes from match data, newest first */
+  function evidence(id) {
+    const p = P(id), f = fixOf(p.t, D().next)[0], r = reasons(id), l = last5(id), L = lasts(id), nm = x => x ? `${x.now ? `GW${x.gw}` : `GW${x.gw} of ${x.season}`}` : null; if (l) r.push(`${l.pts} points in his last ${l.n} matches${l.g + l.a ? `: ${l.g} goal${l.g === 1 ? '' : 's'}, ${l.a} assist${l.a === 1 ? '' : 's'}` : ''}.${p.fa && Math.abs(p.fa[0]) >= .1 ? ` His recent form ${p.fa[0] > 0 ? 'adds' : 'takes off'} ${Math.abs(p.fa[0]).toFixed(1)} this week.` : ''}`);
+    if (p.p > 1 && (L.goal || L.assist)) r.push([L.goal && `Last goal: ${nm(L.goal)}`, L.assist && `last assist: ${nm(L.assist)}`, L.haul && `last 10+ score: ${nm(L.haul)}`].filter(Boolean).join(', ').replace(/^l/, 'L') + '.');
+    if (f) { const v = against(id, f.opp), o = T(f.opp).n, V = venues(id), a = f.home ? V.home : V.away, b = f.home ? V.away : V.home; if (v.n >= 2) r.push(`${v.n} past games against ${o}: ${p.p > 1 ? `${v.g} goal${v.g === 1 ? '' : 's'}, ${v.a} assist${v.a === 1 ? '' : 's'}` : `${v.cs} clean sheet${v.cs === 1 ? '' : 's'}`}, ${v.ppg.toFixed(1)} points a game.`); if (a.n >= 3 && b.n >= 3) r.push(`This season he averages ${a.ppg.toFixed(1)} points ${f.home ? 'at home' : 'away'} and ${b.ppg.toFixed(1)} ${f.home ? 'away' : 'at home'}.`);
+      const us = record(results(p.t, f.home ? 'home' : 'away')), th = record(results(f.opp, f.home ? 'away' : 'home')); if (us.n && th.n) r.push(p.p >= 3 ? `${T(p.t).n} have scored ${us.gf} in ${us.n} ${f.home ? 'home' : 'away'} games. ${o} have let in ${th.ga} in ${th.n} ${f.home ? 'away' : 'at home'}.` : `${T(p.t).n} have let in ${us.ga} in ${us.n} ${f.home ? 'home' : 'away'} games. ${o} have scored ${th.gf} in ${th.n} ${f.home ? 'away' : 'at home'}.`); }
+    return r;
+  }
+  /* ---------- live prices and flags, straight from FPL ----------
+     Prices, ownership and news replace the older figures. If a player has become less likely to play, his forecast drops in step until the full forecast is rebuilt. */
+  function applyLive(data, L) {
+    const ch = { price: [], flag: [] }; if (!L || !L.p || !(Date.parse(L.at) > Date.parse(data.snap))) return ch; const out = (s, c) => 'un'.includes(s) ? 0 : c == null ? 1 : c / 100;
+    for (const p of data.players) { const v = L.p[p.id]; if (!v) continue; const [cost, dc, own, tin, tout, pr, st, c, news] = v; if (cost !== p.cost) ch.price.push([p.id, p.cost, cost]); p.cost = cost; p.dcost = dc; p.own = own; p.tin = tin; p.tout = tout; p.pc = pr; p.lo = Math.min(p.lo ?? cost, cost);
+      if (L.next === data.next) { const a = out(p.st, p.ch), b = out(st, c); if (a !== b || news !== p.news) ch.flag.push(p.id); if (b < a && a > 0) { const k = b / a; for (const f of ['ps', 'sub', 'p60', 'p90', 'xm', 'eg', 'ea', 'xp', 'pcs', 'pdc', 'sv']) p[f] *= k; p.x[0] *= k; p.s[0] *= k; if (k === 0 && p.x[1]) { p.x[1] *= .35; p.s[1] *= .35; } p.cmp = p.cmp.map(x => x * k); p.q = p.q.map((x, i) => i < 4 ? x * k : i === 4 ? 1 - (1 - x) * k : k < .5 ? 0 : x); if (p.fa) p.fa[0] *= k; } p.st = st; p.ch = c; p.news = news || ''; } }
+    data.live = L.at; return ch;
+  }
+  /* FPL changes prices once a day at midnight UK time. Its own meter reads past 100% when a change is expected. */
+  const lastChange = (t = Date.now()) => new Date(nextChange(t) - 864e5), nextChange = (t = Date.now()) => { const uk = new Date(new Date(t).toLocaleString('en-US', { timeZone: 'Europe/London' })), m = new Date(uk); m.setHours(24, 0, 0, 0); return new Date(Math.round((t + (m - uk)) / 6e4) * 6e4); };
+  /* a reading taken before the last change says nothing about the next one */
+  const metered = () => Date.parse(D().live || D().snap) > +lastChange(), tonight = p => !metered() ? 0 : p.pc >= 100 ? 1 : p.pc <= -100 ? -1 : 0;
+  const api = { setHist, setPast, hasPast, clubName, career, droughts, lasts, against, venues, bySeason, returnChance, state, evidence, last5, applyLive, nextChange, lastChange, metered, tonight, meet, logs, agg, streaks, trend, settle, fixOf, run, fdr, probs, results, record, runs, table, h2h, reasons, flag, bestSwap, verdict, closeCalls, audit, analyse, strategies, category, curveballs, curveOfWeek, swings, regression, club90, roles, rotation, prices, template, sample, T, EVS, MARGIN };
   return api;
 });

@@ -4,11 +4,12 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const f1 = x => (Math.round(x * 10) / 10).toFixed(1), sg = x => (x > -.05 ? '+' : '−') + Math.abs(Math.round(x * 10) / 10).toFixed(1), pc = x => { const v = x * 100; return v > 0 && v < 1 ? '<1%' : v > 99 && v < 100 ? '99%' : Math.round(v) + '%'; }, gbp = t => (t < 0 ? '−' : '') + '£' + (Math.abs(t) / 10).toFixed(1) + 'm';
 const P = id => FE.P[id], T = id => FA.T(id), GW = () => FE.D.next;
 const day = (d, o) => new Date(d).toLocaleString('en-GB', o || { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const ago = t => { const m = Math.max(0, Math.round((Date.now() - new Date(t)) / 6e4)); return m < 2 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`; };
 const deadline = g => new Date(FE.D.events[(g || GW()) - 1][1]);
 const inClaude = !!(window.claude && window.claude.use), CFG = { fpl: false, ai: false, team: null }, keyOf = () => { try { return localStorage.getItem('fe-key') || ''; } catch { return ''; } };
 
 /* ---------- state: saved in this browser, and in the artifact's private store when signed in ---------- */
-const EMPTY = { v: 1, at: 0, sq: null, pub: null, rival: null, drafts: [], done: {}, log: [], cmp: [], prefs: { H: 5, style: 'points', maxHit: 8, maxT: 5, minBank: 0, lock: [], ban: [], want: {}, clubs: [], lead: 'balanced' }, theme: '' };
+const EMPTY = { v: 1, at: 0, sq: null, pub: null, rival: null, drafts: [], done: {}, log: [], cmp: [], prefs: { H: 5, style: 'points', maxHit: 8, maxT: 5, minBank: 0, lock: [], ban: [], want: {}, clubs: [], lead: 'balanced' }, wi: null, theme: '' };
 let S = structuredClone(EMPTY), cloud = null, saveT;
 const merge = o => ({ ...structuredClone(EMPTY), ...o, prefs: { ...EMPTY.prefs, ...(o.prefs || {}) } });
 function save(quiet) { S.at = Date.now(); try { localStorage.setItem('fantasy-edge', JSON.stringify(S)); } catch { } clearTimeout(saveT); saveT = setTimeout(() => cloud && cloud.set(JSON.parse(JSON.stringify(S))).catch(() => { }), 900); }
