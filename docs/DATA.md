@@ -21,13 +21,19 @@ Checked 1 January 2027.
 
 Totals rebuilt from match rows match FPL's official totals for about 7,300 player-seasons, except 30 players in 2019/20 and one in 2024/25. Only Premier League matches count. `app/past.json` holds 489 current players and 39,914 appearances.
 
+## Top managers and creators
+
+From the `data` branch of [fantasyplstats](https://github.com/alihaidar2/fantasyplstats) (MIT licence), read by `pipeline/top.py`. Counts only: how many of the top 1,000, of 148 managers with three or more top-10k finishes, and of 28 creators and well-known managers own, captain, buy and sell each player. No ordinary manager is named there or here. Squads are from the last finished deadline, because FPL keeps the current week private. Creators' plans come from their podcasts, are dated, and can change.
+
+If the source is missing, older than three gameweeks or its totals look wrong, the app uses overall ownership instead.
+
 ## Not used
 
 | Source | Why |
 |---|---|
 | FBref | Lost its advanced stats in January 2026 when Opta ended the agreement |
 | Understat, FotMob, SofaScore | No documented public API or reuse terms found. Different xG models from the one used here |
-| Bookmaker odds | No licensed free feed found. Win chances come from our own goal model |
+| Bookmaker odds | Not connected. Win chances come from our own goal model. football-data.co.uk offers free files that could be tested |
 | Press conferences, predicted line-ups | Editorial content that belongs to publishers |
 
 ## FPL endpoints

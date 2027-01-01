@@ -5,8 +5,18 @@
   let D, P, byPos, byTeam, FTCAP = 5, CLUB = 3;
   function init(data) {
     D = data; P = {}; byPos = [[], [], [], [], []]; byTeam = {}; FTCAP = data.rules.cap; CLUB = data.rules.club;
-    for (const p of data.players) { P[p.id] = p; byPos[p.p].push(p); (byTeam[p.t] ||= []).push(p); const r = p.ps < .98 ? p.sub / (1 - p.ps) : .5; p.any = p.x.map((_, h) => h === 0 ? p.ps + p.sub : Math.min(1, p.s[h] + (1 - p.s[h]) * Math.max(r, .3))); }
+    let ix = 0; for (const p of data.players) { P[p.id] = p; p.ix = ix++; safety(p); byPos[p.p].push(p); (byTeam[p.t] ||= []).push(p); const r = p.ps < .98 ? p.sub / (1 - p.ps) : .5; p.any = p.x.map((_, h) => h === 0 ? p.ps + p.sub : Math.min(1, p.s[h] + (1 - p.s[h]) * Math.max(r, .3))); }
     return api;
+  }
+  /* ---------- safety ----------
+     If nearly every top manager has a player and you don't, one big week from him costs you thousands of places. So keeping him is worth something beyond his
+     forecast: a quarter of his usual week-to-week swing if 95% of them own him, nothing at 65% or less. The captain most of them choose gets up to 1 point,
+     because over 46 past gameweeks, switching away from him for less than that gained nothing on average (pipeline/captain.py).
+     These values steer the choice. They are never added to the points shown. */
+  const ramp = (v, a, b) => Math.min(1, Math.max(0, (v - a) / (b - a)));
+  function safety(p) {
+    const t = p.tm; p.to = t ? (t[0] + t[2]) / 200 : Math.min(1, p.own * .0115); p.tc = t ? (t[1] + t[3]) / 200 : D.top ? 0 : p.own >= 60 ? .6 : 0;
+    const on = h => ramp(p.s[h], .35, .7); p.sh = p.x.map((x, h) => .25 * (1.4 + .49 * x) * ramp(p.to, .65, .95) * on(h)); p.cs = p.x.map((x, h) => ramp(p.tc, .3, .7) * on(h));
   }
   const sum = (a, f) => { let s = 0; for (const x of a) s += f(x); return s; };
 
@@ -29,7 +39,7 @@
     for (const i of ids) g[P[i].p].push(P[i]);
     for (let p = 1; p < 5; p++) g[p].sort((a, b) => v(b) - v(a));
     const xi = [g[1][0], ...g[2].slice(0, 3), ...g[3].slice(0, 2), ...g[4].slice(0, 1)], rest = [...g[2].slice(3), ...g[3].slice(2), ...g[4].slice(1)].sort((a, b) => v(b) - v(a));
-    xi.push(...rest.slice(0, 4)); const bench = [g[1][1], ...rest.slice(4)].filter(Boolean), r = xi.slice().sort((a, b) => v(b) - v(a));
+    xi.push(...rest.slice(0, 4)); const bench = [g[1][1], ...rest.slice(4)].filter(Boolean), c = val || (p => p.x[h] + p.cs[h]), r = xi.slice().sort((a, b) => c(b) - c(a));
     return { xi: xi.map(p => p.id), bench: bench.map(p => p.id), cap: r[0].id, vc: r[1].id };
   }
   /* expected score of a chosen lineup: starters + captain (vice if the captain is absent) + likely automatic substitutes */
@@ -41,16 +51,18 @@
     if (gk) s += (1 - P[L.xi.find(i => P[i].p === 1)].any[h]) * P[gk].x[h];
     out.forEach((i, k) => s += q[k] * P[i].x[h]); return s;
   }
-  /* same number, no allocation: used millions of times while searching */
+  /* Without V: the same number as evLineup for the line-up the app would pick, with no allocation. With V (a style's values): the score the search aims for. */
   const _a = [new Float64Array(8), new Float64Array(8), new Float64Array(8), new Float64Array(8), new Float64Array(8)], _n = [0, 0, 0, 0, 0], _r = new Float64Array(16);
-  const _q = [new Float64Array(8), new Float64Array(8), new Float64Array(8), new Float64Array(8), new Float64Array(8)], _rq = new Float64Array(16);
+  const _q = [new Float64Array(8), new Float64Array(8), new Float64Array(8), new Float64Array(8), new Float64Array(8)], _rq = new Float64Array(16), _c = [0, 1, 2, 3, 4].map(() => new Float64Array(8)), _rc = new Float64Array(16);
+  let _tp = new Uint8Array(0), _tv, _tc, _ta; /* one row per player, ten gameweeks wide: position, worth, worth as captain, chance he is absent */
   function fast(pl, h, V) {
     for (let p = 1; p < 5; p++) _n[p] = 0;
-    for (let k = 0; k < pl.length; k++) { const p = pl[k], a = _a[p.p], q = _q[p.p], x = V ? V[p.id][h] : p.x[h]; let j = _n[p.p]++; while (j > 0 && a[j - 1] < x) { a[j] = a[j - 1]; q[j] = q[j - 1]; j--; } a[j] = x; q[j] = 1 - p.any[h]; }
-    let s = _a[1][0] + _q[1][0] * _a[1][1], top = _a[1][0], tq = _q[1][0], sec = -9, lam = 0; const see = (x, q) => { s += x; lam += q; if (x > top) { sec = top; top = x; tq = q; } else if (x > sec) sec = x; };
-    let n = 0; for (let p = 2; p < 5; p++) { const m = p === 2 ? 3 : p === 3 ? 2 : 1, a = _a[p], q = _q[p]; for (let k = 0; k < _n[p]; k++) if (k < m) see(a[k], q[k]); else { let j = n++; while (j > 0 && _r[j - 1] < a[k]) { _r[j] = _r[j - 1]; _rq[j] = _rq[j - 1]; j--; } _r[j] = a[k]; _rq[j] = q[k]; } }
-    for (let k = 0; k < 4; k++) see(_r[k], _rq[k]);
-    s += top + tq * sec; const e = Math.exp(-lam); return s + (1 - e) * _r[4] + (1 - e * (1 + lam)) * _r[5] + (1 - e * (1 + lam + lam * lam / 2)) * _r[6];
+    for (let k = 0; k < pl.length; k++) { const p = pl[k], i = V ? p.ix * 10 + h : 0, z = V ? _tp[p.ix] : p.p, a = _a[z], q = _q[z], c = _c[z], x = V ? _tv[i] : p.x[h]; let j = _n[z]++; while (j > 0 && a[j - 1] < x) { a[j] = a[j - 1]; q[j] = q[j - 1]; c[j] = c[j - 1]; j--; } a[j] = x; q[j] = V ? _ta[i] : 1 - p.any[h]; c[j] = V ? _tc[i] : x + p.cs[h]; }
+    let s = _a[1][0] + _q[1][0] * _a[1][1], top = _c[1][0], tq = _q[1][0], sec = -9, lam = 0, tv = V ? top : _a[1][0], sv = 0; /* captain chosen by c; counted at his forecast, or at c when the search is scoring by V */
+    const see = (x, q, c) => { s += x; lam += q; const v = V ? c : x; if (c > top) { sec = top; sv = tv; top = c; tv = v; tq = q; } else if (c > sec) { sec = c; sv = v; } };
+    let n = 0; for (let p = 2; p < 5; p++) { const m = p === 2 ? 3 : p === 3 ? 2 : 1, a = _a[p], q = _q[p], c = _c[p]; for (let k = 0; k < _n[p]; k++) if (k < m) see(a[k], q[k], c[k]); else { let j = n++; while (j > 0 && _r[j - 1] < a[k]) { _r[j] = _r[j - 1]; _rq[j] = _rq[j - 1]; _rc[j] = _rc[j - 1]; j--; } _r[j] = a[k]; _rq[j] = q[k]; _rc[j] = c[k]; } }
+    for (let k = 0; k < 4; k++) see(_r[k], _rq[k], _rc[k]);
+    s += tv + tq * sv; const e = Math.exp(-lam); return s + (1 - e) * _r[4] + (1 - e * (1 + lam)) * _r[5] + (1 - e * (1 + lam + lam * lam / 2)) * _r[6];
   }
   const horizon = (pl, a, b, V) => { let s = 0; for (let h = a; h < b; h++) s += fast(pl, h, V); return s; };
 
@@ -113,16 +125,20 @@
     points: p => p.x, safe: p => p.x.map((x, h) => x * (.55 + .5 * p.s[h] * p.p60s)), upside: p => p.x.map(x => x + 6 * (p.q ? p.q[2] : 0) - .3),
     differential: p => p.x.map(x => x * (p.own < 5 ? 1.22 : p.own < 10 ? 1.15 : p.own < 20 ? 1 : .9))
   };
+  STYLE.pure = STYLE.points; const CARE = { points: 1, safe: 1.5, template: 1.5, upside: 0, differential: 0, pure: 0 }; /* how much safety counts in each style */
   STYLE.template = p => p.x.map(x => x * (1 + Math.min(p.own, 50) * .006));
-  const values = s => { const V = {}; for (const p of D.players) V[p.id] = STYLE[s](p); return V; };
+  /* what each player is worth to the search, in flat tables because it reads them millions of times. Every search fills them afresh. */
+  const values = s => { const k = CARE[s]; if (_tp.length !== D.players.length) { const n = D.players.length; _tp = new Uint8Array(n); _tv = new Float64Array(n * 10); _tc = new Float64Array(n * 10); _ta = new Float64Array(n * 10); } for (const p of D.players) { const v = STYLE[s](p); _tp[p.ix] = p.p; p.v = k ? v.map((x, h) => x + k * p.sh[h]) : v; for (let h = 0; h < v.length && h < 10; h++) { const i = p.ix * 10 + h; _tv[i] = p.v[h]; _tc[i] = v[h] + k * p.cs[h]; _ta[i] = 1 - p.any[h]; } } return s; };
+  /* what it would cost in safety, over n gameweeks from h, to be without him: the value of owning him and of captaining him where that applies */
+  const guard = (id, h = 0, n = 5) => { let t = 0; for (let k = h; k < Math.min(h + n, D.hz); k++) t += P[id].sh[k] + P[id].cs[k]; return t; };
   const FTV = 1.2; /* what one saved transfer is assumed to be worth, in points */
   function plan(o) {
-    const H = Math.min(o.H || 5, D.hz), V = o.style && o.style !== 'points' ? values(o.style) : null, lock = new Set(o.lock || []), ban = new Set(o.ban || []), want = o.want || {}, minBank = o.minBank || 0, K = o.K || 9, B = o.beam || 32, L0 = o.first || 30, maxHit = o.maxHit ?? 8, maxT = o.maxT ?? 3, CASH = o.cashRate ?? .03, CN = o.cashN ?? 20;
-    const xs = (p, h) => { let s = 0; const v = V ? V[p.id] : p.x; for (let k = h; k < H; k++) s += v[k]; return s; };
+    const H = Math.min(o.H || 5, D.hz), V = values(o.style || 'points'), lock = new Set(o.lock || []), ban = new Set(o.ban || []), want = o.want || {}, minBank = o.minBank || 0, K = o.K || 9, B = o.beam || 32, L0 = o.first || 30, maxHit = o.maxHit ?? 8, maxT = o.maxT ?? 3, CASH = o.cashRate ?? .03, CN = o.cashN ?? 20;
+    const xs = (p, h) => { let s = 0; const v = V ? p.v : p.x; for (let k = h; k < H; k++) s += v[k]; return s; };
     /* each squad gets a number that is the same whatever order its players are in, so repeats are spotted quickly */
     const rk = rng(77), hk = {}; for (const i in P) hk[i] = Math.floor(rk() * 2 ** 44); const sig = pl => { let t = 0; for (const p of pl) t += hk[p.id]; return t; };
     const clubs = o.clubs && o.clubs.length ? new Set(o.clubs) : null, wantIds = new Set(Object.keys(want).map(Number)), sell = new Set(o.sell || []), buy = { ...(o.buy || {}) }; for (const i of sell) { lock.delete(i); ban.add(i); }
-    let F = [{ pl: o.ids.map(i => P[i]), bank: o.bank, ft: o.ft, score: 0, real: 0, wk: [], buy, bought: {} }]; const lists = [];
+    let F = [{ pl: o.ids.map(i => P[i]), bank: o.bank, ft: o.ft, score: 0, wk: [], buy, bought: {} }]; const lists = [];
     for (let h = 0; h < H; h++) lists.push([0, 1, 2, 3, 4].map(p => byPos[p].filter(x => !ban.has(x.id) && (x.x[h] > .8 || wantIds.has(x.id)) && (!clubs || clubs.has(x.t) || wantIds.has(x.id))).map(x => [xs(x, h), x]).sort((a, b) => b[0] - a[0]).map(x => x[1])));
     const due = (s, h) => [...wantIds].filter(i => want[i] <= h && !s.pl.some(p => p.id === i));
     const short = (s, h) => { let z = 0; for (const i of wantIds) { if (want[i] < h || s.pl.some(p => p.id === i)) continue; const q = P[i]; let m = 0; for (const p of s.pl) if (p.p === q.p && !lock.has(p.id) && !wantIds.has(p.id)) m = Math.max(m, sellPrice((s.buy || s.from.buy)[p.id], p.cost)); z += Math.max(0, q.cost - s.bank - m) * 1.5; } return z; };
@@ -137,13 +153,13 @@
       return r;
     }
     /* fill in the history only for the squads worth keeping */
-    const full = c => { const s = c.from; if (!s) return c; c.ft = s.ft; c.score = s.score; c.real = s.real; c.wk = s.wk; c.buy = { ...s.buy, [c.in]: c.inCost }; c.bought = { ...s.bought, [c.in]: c.h }; c.sold = { ...(s.sold || {}), [c.out]: c.h }; c.mv = [...(s.mv || []), [c.out, c.in]]; c.from = null; return c; };
+    const full = c => { const s = c.from; if (!s) return c; c.ft = s.ft; c.score = s.score; c.wk = s.wk; c.buy = { ...s.buy, [c.in]: c.inCost }; c.bought = { ...s.bought, [c.in]: c.h }; c.sold = { ...(s.sold || {}), [c.out]: c.h }; c.mv = [...(s.mv || []), [c.out, c.in]]; c.from = null; return c; };
     let val = new Map();
     for (let h = 0; h < H; h++) {
       const N = [], seen = new Set(); val = new Map();
       /* fewest swaps still needed: one swap can bring in a must-buy and send out a must-sell of the same position */
       const left = (x, h) => { const a = [0, 0, 0, 0, 0], b = [0, 0, 0, 0, 0]; for (const i of due(x, h)) a[P[i.id ?? i].p]++; if (h === 0 && sell.size) for (const p of x.pl) if (sell.has(p.id)) b[p.p]++; return a.reduce((t, v, k) => t + Math.max(v, b[k]), 0); };
-      const close = (s, n) => { if (o.n0 != null && h === 0 && n !== o.n0) return; if (due(s, h).length || h === 0 && sell.size && s.pl.some(p => sell.has(p.id))) return; const hit = 4 * Math.max(0, n - s.ft); if (h > 0 && hit > 0 && !o.futureHits) return; if (hit > maxHit) return; const e = fast(s.pl, h, V), r = V ? fast(s.pl, h) : e, t = { pl: s.pl, key: s.key, bank: s.bank, ft: Math.min(FTCAP, Math.max(0, s.ft - n) + 1), buy: s.buy, bought: s.bought, score: s.score + e - hit, real: s.real + r - hit, wk: [...s.wk, { h, mv: s.mv || [], hit, ev: r, bank: s.bank, ids: s.pl.map(p => p.id), ft: s.ft, n }] }; const kk = (t.key ?? (t.key = sig(t.pl))) + '|' + t.ft + '|' + t.bank; if (seen.has(kk)) return; seen.add(kk); t.rank = t.score + horizon(t.pl, h + 1, H, V) + FTV * t.ft - short(t, h + 1); N.push(t); };
+      const close = (s, n) => { if (o.n0 != null && h === 0 && n !== o.n0) return; if (due(s, h).length || h === 0 && sell.size && s.pl.some(p => sell.has(p.id))) return; const hit = 4 * Math.max(0, n - s.ft); if (h > 0 && hit > 0 && !o.futureHits) return; if (hit > maxHit) return; const e = fast(s.pl, h, V), t = { pl: s.pl, key: s.key, bank: s.bank, ft: Math.min(FTCAP, Math.max(0, s.ft - n) + 1), buy: s.buy, bought: s.bought, score: s.score + e - hit, wk: [...s.wk, { h, mv: s.mv || [], hit, ev: null, bank: s.bank, ids: s.pl.map(p => p.id), ft: s.ft, n }] }; const kk = (t.key ?? (t.key = sig(t.pl))) + '|' + t.ft + '|' + t.bank; if (seen.has(kk)) return; seen.add(kk); t.rank = t.score + horizon(t.pl, h + 1, H, V) + FTV * t.ft - short(t, h + 1); N.push(t); };
       for (const s of F) {
         s.mv = []; s.sold = null; close(s, 0); let L = [s]; const cap = Math.min(maxT, o.n0 != null && h === 0 ? o.n0 : 9, s.ft + (h === 0 || o.futureHits ? Math.floor(maxHit / 4) : 0));
         for (let n = 1; n <= cap; n++) { const C = []; for (const c of L) { const need = due(c, h); for (const x of swaps(c, h, need)) { /* enough moves must be left for everyone still to come in or go out */ if ((need.length || sell.size && h === 0) && left(x, h) > cap - n) continue; C.push(x); } } const u = new Set(); L = []; const take = (rate, m) => { for (const c of C) c.v = c.f - (wantIds.size ? short(c, h) : 0) + rate * c.bank; C.sort((a, b) => b.v - a.v); let t = 0; for (const c of C) { if (t >= m) break; if (u.has(c.key)) continue; u.add(c.key); L.push(full(c)); t++; } };
@@ -151,14 +167,16 @@
       }
       N.sort((a, b) => b.rank - a.rank); F = N.slice(0, h === 0 ? B * 2 : B); if (!F.length) return null;
     }
-    F.sort((a, b) => b.rank - a.rank); const b = F[0]; return { weeks: b.wk, net: b.real, hits: sum(b.wk, w => w.hit), gross: b.real + sum(b.wk, w => w.hit), ft: b.ft, H, rank: b.rank, alt: F.slice(1, 6).map(x => ({ weeks: x.wk, net: x.real })),
-      /* the best plan for each different set of moves this week, so near-ties can be shown */ firsts: (() => { const m = new Map(); for (const x of F) { const k = [0, 1].map(k => x.wk[0].mv.map(m => m[k]).sort((a, b) => a - b).join()).join('>'); if (!m.has(k)) m.set(k, { weeks: x.wk, net: x.real, rank: x.rank, ft: x.ft, hits: sum(x.wk, w => w.hit), gross: x.real + sum(x.wk, w => w.hit), H }); } return [...m.values()].slice(0, 6); })() };
+    /* real forecast points, worked out only for the plans that are returned */
+    const real = x => sum(x.wk, w => (w.ev ??= fast(w.ids.map(i => P[i]), w.h)) - w.hit);
+    F.sort((a, b) => b.rank - a.rank); const b = F[0], net = real(b); return { weeks: b.wk, net, hits: sum(b.wk, w => w.hit), gross: net + sum(b.wk, w => w.hit), ft: b.ft, H, rank: b.rank, alt: F.slice(1, 6).map(x => ({ weeks: x.wk, net: real(x) })),
+      /* the best plan for each different set of moves this week, so near-ties can be shown */ firsts: (() => { const m = new Map(); for (const x of F) { const k = [0, 1].map(k => x.wk[0].mv.map(m => m[k]).sort((a, b) => a - b).join()).join('>'); if (!m.has(k) && m.size < 6) m.set(k, { weeks: x.wk, net: real(x), rank: x.rank, ft: x.ft, hits: sum(x.wk, w => w.hit), gross: real(x) + sum(x.wk, w => w.hit), H }); } return [...m.values()].slice(0, 6); })() };
   }
 
   /* ---------- best 15 from scratch (Wildcard and Free Hit) ---------- */
   function build(o) {
-    const a = o.from || 0, b = Math.min(D.hz, a + (o.H || 5)), lock = (o.lock || []).map(i => P[i]), ban = new Set(o.ban || []), V = o.style && o.style !== 'points' ? values(o.style) : null, budget = o.budget;
-    const tot = p => { let s = 0; const v = V ? V[p.id] : p.x; for (let h = a; h < b; h++) s += v[h]; return s; }, T = {}; for (const p of D.players) T[p.id] = tot(p);
+    const a = o.from || 0, b = Math.min(D.hz, a + (o.H || 5)), lock = (o.lock || []).map(i => P[i]), ban = new Set(o.ban || []), V = values(o.style || 'points'), budget = o.budget;
+    const tot = p => { let s = 0; const v = V ? p.v : p.x; for (let h = a; h < b; h++) s += v[h]; return s; }, T = {}; for (const p of D.players) T[p.id] = tot(p);
     const bw = o.bench ?? 0, obj = pl => { let s = horizon(pl, a, b, V); if (bw) s += bw * sum(pl, p => T[p.id]); return s; };
     const pool = [0, 1, 2, 3, 4].map(k => { const c = byPos[k].filter(p => !ban.has(p.id) && (o.maxOwn == null || p.own <= o.maxOwn || lock.includes(p)) && (T[p.id] > .8 * (b - a) || p.cost <= 45)).sort((x, y) => T[y.id] - T[x.id]), r = []; for (const p of c) { if (r.filter(q => q.cost <= p.cost).length < NEED[k] + 3) r.push(p); } return r; });
     const cost = pl => sum(pl, p => p.cost), okClub = pl => { const c = {}; for (const p of pl) if ((c[p.t] = (c[p.t] || 0) + 1) > CLUB) return false; return true; };
@@ -196,6 +214,6 @@
     r.wait = [0, 1, 2, 3].filter(k => k < H).map(k => { if (!k) return { k, total: r.wc ? base.net + r.wc.gain : 0 }; const b = build({ budget, from: k, H: H - k, starts: 2, bench: .04, ban: o.ban }); return { k, total: sum(base.weeks.slice(0, k), w => w.ev - w.hit) + (b ? b.ev : 0) }; }); r.stay = base.net;
     return r;
   }
-  const api = { init, lineup, evLineup, fast, horizon, simulate, scoreTeam, dist, plan, build, chips, sellPrice, sellOf, validSquad, validXI, values, rng, POS, NEED, get P() { return P; }, get D() { return D; }, get byPos() { return byPos; }, get byTeam() { return byTeam; } };
+  const api = { init, safety, guard, lineup, evLineup, fast, horizon, simulate, scoreTeam, dist, plan, build, chips, sellPrice, sellOf, validSquad, validXI, values, rng, POS, NEED, get P() { return P; }, get D() { return D; }, get byPos() { return byPos; }, get byTeam() { return byTeam; } };
   return api;
 });

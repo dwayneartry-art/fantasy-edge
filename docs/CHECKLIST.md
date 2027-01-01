@@ -22,9 +22,9 @@ Updated 1 January 2027. "Tested" means an automated test or a browser run covers
 | 28 to 33 Transfers, hits, strategies, limits | Built, tested | Up to 8 gameweeks, not the whole season |
 | 34, 35 Line-up and close calls | Built, tested | Tap or drag |
 | 36 to 38 Wildcard and chips | Built, tested | Premium-heavy, balanced and budget styles are not separate options |
-| 39 Elite managers | Not built | Needs hundreds of FPL calls a week and clear permission |
-| 40 Expert consensus | Not built | Against the Template covers ownership only |
-| 41 to 43 Coach | Built. Typed questions work without a key (test/ask.js). With a key, tested with a fake Claude | 15 tools |
+| 39 Elite managers | Built, tested | Top 1,000, proven managers, and creators. Counts from an open project, one gameweek behind. Groups are fixed, not configurable |
+| 40 Expert consensus | Partial | Creators' stated plans, where their podcasts have been read. No articles |
+| 41 to 43 Coach | Built. Typed questions work without a key (test/ask.js). With a key, tested with a fake Claude | 16 tools |
 | 44 Preferences | Built | Does not learn from past decisions |
 | 45 90-Minute Club | Built | |
 | 46 Floor and ceiling | Built | In player profiles and rankings |
@@ -37,14 +37,14 @@ Updated 1 January 2027. "Tested" means an automated test or a browser run covers
 | 58 Model tests | Built | One full season for tuning, half a season for testing |
 | 59 to 61 Sources and freshness | Built | |
 | 66 to 68 Security and privacy | Built, tested | Export and delete included |
-| 71 Acceptance A to P | Passing | 28 tests. I, K, O and P check the code and data, not a live outage |
+| 71 Acceptance A to P | Passing | 34 tests. I, K, O and P check the code and data, not a live outage |
 
 ## Next, in order
 
 1. Check the installed app on a real iPhone and import a real team ID.
 2. Review GW19 advice against results, and fix the clean-sheet bias if it lasts.
-3. Bookmaker odds from a licensed feed, to improve goals and clean sheets.
+3. Bookmaker odds, tested on past weeks before they are used.
 4. Cup and European matches, to catch rotation.
-5. Mini-league import, then an elite manager group with published criteria.
+5. Mini-league import.
 6. Deadline notifications, which need a small database.
 7. Season rollover for 2027/28.

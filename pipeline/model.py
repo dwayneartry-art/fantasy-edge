@@ -1,11 +1,13 @@
 """Interpretable FPL forecasting model. Tuned on 2025/26, tested walk-forward on 2026/27 (see backtest.py).
- team goals   : recency-weighted, ridge-shrunk Poisson attack/defence ratings on a goals/xG blend
+ team goals   : recency-weighted Poisson attack/defence ratings on a goals/xG blend, pulled towards what FPL's prices say about each squad
  minutes      : logistic models for start, 60+ given start, and coming off the bench
  goals/assists: shrunk npxG90 / xA90 x opponent factor x minutes, plus an explicit penalty term
  clean sheet  : exp(-opponent xG) x P(60+);  DEFCON: negative binomial threshold probability
  bonus, cards, saves, goals-conceded: simple calibrated terms
  recent form  : midfielders and forwards only. Points above or below forecast in the last few matches, newest counting most,
                 fading to nothing within four weeks. Its weight is learned from earlier weeks (see factors.py for what was tested and left out)
+ the crowd    : defenders and goalkeepers only. Being owned by more managers than others in the position adds a little.
+                For midfielders and forwards it added nothing (see signals.py)
 """
 import os, json, re, numpy as np, pandas as pd
 from scipy.optimize import minimize
@@ -15,7 +17,7 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.pipeline import make_pipeline
 OUT=os.environ.get('FE_OUT','/home/claude/fe/work')
 GP={'GKP':10,'DEF':6,'MID':5,'FWD':4}; CSP={'GKP':4,'DEF':4,'MID':1,'FWD':0}; DCT={'DEF':10,'MID':12,'FWD':12}; PEN_XG=.79
-CFG=dict(hl_team=10., w_xg=.6, ridge=12., hl_att=14., k_att=5., hl_dc=30., k_dc=4., season_gap=6)
+CFG=dict(hl_team=20., w_xg=.6, ridge=25., k_sq=(1.,1.4), hl_att=14., k_att=5., hl_dc=30., k_dc=4., season_gap=6)
 
 # ---------------------------------------------------------------- recent form
 FORM=dict(hl=2.,k=2.,fade=(1.,.65,.35,.1),lam=300.)
@@ -25,6 +27,13 @@ def form_table(q0,t):
 def form_weight(q0,t):
     """Points to add per point of form, learned only from weeks before t."""
     q=q0[(q0.t<t)&(q0.ps>=.6)&q0.pos.isin(['MID','FWD'])&q0.f.notna()]; return float((q.f*(q.pts-q.x0)).sum()/((q.f**2).sum()+FORM['lam'])) if len(q)>400 else 0.
+
+# ---------------------------------------------------------------- the crowd
+def crowd_table(P,ps):
+    """How much more popular a defender or goalkeeper is than other likely starters in his position (log scale). Uses ownership at the deadline."""
+    a=pd.DataFrame(dict(pos=P.pos,l=np.log(P.own.clip(lower=.1)),ps=ps.reindex(P.index).fillna(0))); a=a[a.pos.isin(['GKP','DEF'])]; m=a[a.ps>=.6].groupby('pos').l.mean(); return (a.l-a.pos.map(m)).fillna(0).clip(-2.5,2.5).to_dict()
+def crowd_weight(q0,t):
+    q=q0[(q0.t<t)&(q0.ps>=.6)&q0.pos.isin(['GKP','DEF'])&q0.cd.notna()]; return max(0.,float((q.cd*(q.pts-q.x0)).sum()/((q.cd**2).sum()+300.))) if len(q)>400 else 0.
 
 def load():
     pm=pd.read_csv(f'{OUT}/pm.csv'); pre=pd.read_csv(f'{OUT}/pre.csv',keep_default_na=True); pens=pd.read_csv(f'{OUT}/pens.csv')
@@ -42,16 +51,22 @@ def matches(pm):
     x=pm.groupby(['season','gw','t','team_code','opp_code','home','kick']).agg(xg=('xg','sum'),hs=('hs','first'),as_=('as_','first'),dc=('dc','sum')).reset_index()
     x['goals']=np.where(x.home==1,x.hs,x.as_); return x
 
-def fit_team(M,t,cfg=CFG):
-    """log lambda = mu + h*home + att[team] - dfn[opp]; ridge towards league average (promoted clubs towards a weaker prior)."""
+def squad_prior(pre,t):
+    """What the prices FPL sets say about each club's attack and defence, against the average club."""
+    A=pre[pre.t==t].drop_duplicates('code'); z=[]
+    for ps,n in ((['MID','FWD'],6),(['GKP','DEF'],5)): v=np.log(A[A.pos.isin(ps)].sort_values('cost',ascending=False).groupby('team_code').head(n).groupby('team_code').cost.mean()); z.append((v-v.mean()).to_dict())
+    return z
+def fit_team(M,t,cfg=CFG,pre=None):
+    """log lambda = mu + h*home + att[team] - dfn[opp]; ridge towards the squad's price (without prices: league average, promoted clubs a little lower)."""
     m=M[M.t<t]; w=.5**((t-m.t.values)/cfg['hl_team']); y=cfg['w_xg']*m.xg.values+(1-cfg['w_xg'])*m.goals.values
     T=sorted(set(M.team_code)); ix={c:i for i,c in enumerate(T)}; n=len(T); a=m.team_code.map(ix).values; o=m.opp_code.map(ix).values; h=m.home.values
-    old=set(M[M.season=='25'].team_code); pr=np.array([0. if (c in old or t<40) else -.22 for c in T])
+    old=set(M[M.season=='25'].team_code); pr=np.array([0. if (c in old or t<40) else -.22 for c in T]); pa=pd_=pr
+    if pre is not None: sa,sd=squad_prior(pre,t); pa=np.array([cfg['k_sq'][0]*sa.get(c,0.) for c in T]); pd_=np.array([cfg['k_sq'][1]*sd.get(c,0.) for c in T])
     def f(p):
         mu,ho,A,Df=p[0],p[1],p[2:2+n],p[2+n:]; e=mu+ho*h+A[a]-Df[o]; l=np.exp(e); r=w*(l-y)
-        gA=np.bincount(a,r,n)+cfg['ridge']*(A-pr); gD=-np.bincount(o,r,n)+cfg['ridge']*(Df-pr)
-        return (w*(l-y*e)).sum()+cfg['ridge']/2*(((A-pr)**2).sum()+((Df-pr)**2).sum()), np.r_[r.sum(),(r*h).sum(),gA,gD]
-    r=minimize(f,np.r_[.3,.15,pr,pr],jac=True,method='L-BFGS-B').x
+        gA=np.bincount(a,r,n)+cfg['ridge']*(A-pa); gD=-np.bincount(o,r,n)+cfg['ridge']*(Df-pd_)
+        return (w*(l-y*e)).sum()+cfg['ridge']/2*(((A-pa)**2).sum()+((Df-pd_)**2).sum()), np.r_[r.sum(),(r*h).sum(),gA,gD]
+    r=minimize(f,np.r_[.3,.15,pa,pd_],jac=True,method='L-BFGS-B').x
     return dict(mu=r[0],home=r[1],att={c:r[2+i] for c,i in ix.items()},dfn={c:r[2+n+i] for c,i in ix.items()})
 def lam(tm,c,o,h): return float(np.exp(tm['mu']+tm['home']*h+tm['att'][c]-tm['dfn'][o]))
 
@@ -158,7 +173,8 @@ def project(ctx,t,fixtures,h=0,chance=None):
             fa=0.
             if p in('MID','FWD') and ctx.get('form') and h<len(FORM['fade']): # recent form moves his open-play goals and assists, not his penalties
                 b_=misc['bonus'][p]; en=(r.npxg*mf*fac)*(.5+.5*misc['g_scale']); bs_=en*(GP[p]+b_[1])+ea*(3+b_[2]); want=ctx['form_w']*ctx['form'].get(c,0.)*FORM['fade'][h]*m.ps; k_=float(np.clip(1+want/max(bs_,.05),.6,1.75)); eg+=en*(k_-1); ea*=k_; fa=bs_*(k_-1)
-            e=dict(code=c,opp=oc,home=ho,fa=fa,lf=lf,la=la,ps=m.ps,sub=m['sub'],p60=m.p60,p90=m.p90,xm=m.xm,eg=eg,ea=ea,xpen=xpen,pcs=pcs)
+            cr=ctx.get('crowd_w',0.)*ctx.get('crowd',{}).get(c,0.)*(m.ps if p in('GKP','DEF') else 0.)
+            e=dict(code=c,opp=oc,home=ho,fa=fa,cr=cr,lf=lf,la=la,ps=m.ps,sub=m['sub'],p60=m.p60,p90=m.p90,xm=m.xm,eg=eg,ea=ea,xpen=xpen,pcs=pcs)
             app=m.p60*2+(m.pany-m.p60); gpt=eg*GP[p]; apt=ea*3; cspt=pcs*CSP[p]
             if p in('GKP','DEF'): gcp=-(m.p60*efloor(la*m.stmin/90,2))
             else: gcp=0
@@ -170,11 +186,11 @@ def project(ctx,t,fixtures,h=0,chance=None):
                 esv=r.sv*mf*(la/ctx['avgla'][tc]); svp=m.ps*efloor(esv/max(m.ps,1e-6),3) if m.ps>.02 else 0; svp+=m.ps*penr[1]*.2*5*.9
             b=misc['bonus'][p]; bon=b[0]*m.p60+b[1]*eg+b[2]*ea+b[3]*pcs+b[4]*((min(16,r.dc)*mf)/10 if p!='GKP' else esv/3)+r.bres*mf
             card=-(r.yc*mf)-.004*3*mf-.03*2*xpen*0-.21*2*pg
-            e.update(pdc=pdc,sv=esv,bon=max(0,bon),app=app,x=app+gpt+apt+cspt+gcp+dcp+svp+max(0,bon)+card,gcp=gcp,svp=svp,card=card); e.update(gp=gpt,ap=apt,csp=cspt,dcp=dcp,mudc=(r.dc*odc.get(oc,1)) if p in DCT else 0,stmin=m.stmin,p60s=m.p60s); rows.append(e)
+            e.update(pdc=pdc,sv=esv,bon=max(0,bon),app=app,x=app+gpt+apt+cspt+gcp+dcp+svp+max(0,bon)+card+cr,gcp=gcp,svp=svp,card=card); e.update(gp=gpt,ap=apt,csp=cspt,dcp=dcp,mudc=(r.dc*odc.get(oc,1)) if p in DCT else 0,stmin=m.stmin,p60s=m.p60s); rows.append(e)
     return pd.DataFrame(rows)
 
 def context(pm,pre,M,t,mm,pri,misc,cfg=CFG,live=None):
-    P=pre[pre.t==t].drop_duplicates('code').set_index('code'); tm=fit_team(M,t,cfg); live=live or sorted(set(P.team_code)); live=[c for c in live if c in tm['att']]
+    P=pre[pre.t==t].drop_duplicates('code').set_index('code'); tm=fit_team(M,t,cfg,pre); live=live or sorted(set(P.team_code)); live=[c for c in live if c in tm['att']]
     P=P[P.team_code.isin(live)]; F=minute_feats(pm,pre,t).loc[P.index]; R=rates(pm,pre,t,pri,cfg)
     avgla={c:np.mean([lam(tm,o,c,h) for o in live if o!=c for h in(0,1)]) for c in live}
     return dict(P=P,F=F,R=R.loc[P.index],mm=mm,tm=tm,misc=misc,odc=team_dc(M,t),pen=pen_table(pm,t),live=live,avgla=avgla)

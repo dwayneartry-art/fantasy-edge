@@ -4,13 +4,14 @@ from datetime import datetime, timezone, timedelta
 warnings.filterwarnings('ignore')
 from backtest import *
 from curveball import score as cbscore, W as CBW
+from top import load_top
 from past import load_past, SEASONS, read as rcsv, D as PD
 APP=os.environ.get('FE_APP','/home/claude/fe/app'); DD=os.environ.get('FE_DATA','/home/claude/data'); os.makedirs(APP,exist_ok=True)
 cur=json.load(open(f'{OUT}/current.json')); EL={e['code']:e for e in cur['elements']}; ev={e['id']:e for e in cur['events']}; NX=[e['id'] for e in cur['events'] if e['is_next']][0]; HZ=min(10,39-NX)
 snap=pre[pre.season=='26'].sort_values('gw').snap.iloc[-1]; t=off+NX
 dl={g:datetime.fromisoformat(ev[g]['deadline_time'].replace('Z','+00:00')) for g in ev}
 mm=fit_minutes(pm,pre,list(range(4,39))+list(range(off+3,off+NX))); live=sorted(x['code'] for x in cur['teams']); ctx=context(pm,pre,M,t,mm,pri,misc,live=live); P=ctx['P']
-q0f=pd.read_pickle(f'{OUT}/q0.pkl'); ctx['form']=form_table(q0f,t); ctx['form_w']=form_weight(q0f,t)
+q0f=pd.read_pickle(f'{OUT}/q0.pkl'); ctx['form']=form_table(q0f,t); ctx['form_w']=form_weight(q0f,t); ctx['crowd']=crowd_table(ctx['P'],predict_minutes(mm,ctx['F']).ps); ctx['crowd_w']=crowd_weight(q0f,t)
 F=pd.read_csv(f'{OUT}/fix26.csv'); F[['home_team','away_team']]=F[['home_team','away_team']].astype(int)
 MON={m:i+1 for i,m in enumerate('Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split())}
 def avail(c,h):
@@ -58,7 +59,7 @@ for c,g in c26.groupby('code'):
         L.append([r.gw,tid[r.opp_code],r.home,int(r.mins),int(r.start),int(r.g),int(r.a),round(r.xg,2),round(r.xa,2),int(r.cs),int(r.gc),int(r.dc),int(r.sv),int(r.bonus),int(r.yc),int(r.pts),n('total_shots'),n('shots_on_target'),n('touches_opposition_box'),n('chances_created'),n('big_chances_missed'),int(r.ptk)])
     hist[EL[c]['id']]=L
 LO=(pre[pre.season=='26'].groupby('code').cost.min()*10).round().astype(int).to_dict() # each player's lowest price this season
-players=[]
+players=[]; TOP,TM=load_top(NX,{e['id'] for e in cur['elements']})
 pn=pm[pm.ptk>0].groupby('code').agg(n=('ptk','sum'),last=('t','max'))
 for c in P.index:
     e=EL[c]; z_=z.loc[c]; a=ctx['F'].loc[c]; r=ctx['R'].loc[c]; X=[rd(v) for v in Q[Q.code==c].groupby('h').x.sum().reindex(range(HZ)).fillna(0)]; PSs=[rd(v) for v in Q[Q.code==c].groupby('h').ps.max().reindex(range(HZ)).fillna(0)]
@@ -66,7 +67,7 @@ for c in P.index:
     players.append(dict(id=e['id'],c=c,n=e['web_name'],f=e['known_name'] or f"{e['first_name']} {e['second_name']}",t=tid[P.team_code[c]],p=e['element_type'],cost=e['now_cost'],dcost=e['cost_change_event'],lo=int(min(e['now_cost'],e['now_cost']-e['cost_change_start'],LO.get(c,999))),own=float(e['selected_by_percent']),tin=e['transfers_in_event'],tout=e['transfers_out_event'],
       st=e['status'],ch=e['chance_of_playing_next_round'],news=e['news'],pts=e['total_points'],form=float(e['form']),ppg=float(e['points_per_game']),ict=float(e['ict_index']),ep=float(e['ep_next'] or 0),pen=e['penalties_order'],ck=e['corners_and_indirect_freekicks_order'],fk=e['direct_freekicks_order'],pc=float(e.get('price_change_percent') or 0),
       risk=[s['notes'] for s in (e.get('scout_risks') or []) if s.get('notes')][:2],yc=e['yellow_cards'],pk=[int(pt.n),int(pt['last']-off) if pt['last']>off else -1] if pt is not None else None,
-      x=X,s=PSs,**(dict(fa=FA_) if any(FA_) else {}),ps=rd(z_.ps,3),sub=rd(z_['sub'],3),p60=rd(z_.p60,3),p90=rd(z_.p90,3),p60s=rd(z_.p60s,3),xm=rd(z_.xm,1),sm=rd(z_.stmin,1),eg=rd(z_.eg,3),ea=rd(z_.ea,3),xp=rd(z_.xpen,3),pcs=rd(z_.pcs,3),pdc=rd(z_.pdc,3),mudc=rd(z_.mudc,2),sv=rd(z_.sv,2),
+      x=X,s=PSs,**(dict(fa=FA_) if any(FA_) else {}),**(dict(tm=TM[e['id']]) if e['id'] in TM else {}),**(dict(cr=rd(z_.cr)) if abs(z_.cr)>=.05 else {}),ps=rd(z_.ps,3),sub=rd(z_['sub'],3),p60=rd(z_.p60,3),p90=rd(z_.p90,3),p60s=rd(z_.p60s,3),xm=rd(z_.xm,1),sm=rd(z_.stmin,1),eg=rd(z_.eg,3),ea=rd(z_.ea,3),xp=rd(z_.xpen,3),pcs=rd(z_.pcs,3),pdc=rd(z_.pdc,3),mudc=rd(z_.mudc,2),sv=rd(z_.sv,2),
       cmp=[rd(z_[k]) for k in ('app','gp','ap','csp','dcp','svp','bon')]+[rd(z_.gcp+z_.card)],yr=rd(r.yc,3),bb=rd(bs.get(c,0)),r=[rd(r.npxg,3),rd(r.xa,3),rd(r.dc,1)],rs=[rd(a.s_fast),rd(a.s_slow)],
       cb=[rd(v,1) for v in CB.loc[c][list(CBW)+['total']]],gap=[rd(d.xgi5[c]),rd(d.gap[c])]))
 fx=[]
@@ -99,7 +100,7 @@ acc=dict(bypos=bypos,byprice=byprice,brier=brier,train=bt['train'],test=bt['test
 data=dict(v=1,built=datetime.now(timezone.utc).isoformat(timespec='seconds'),snap=snap,next=NX,hz=HZ,cover=[len(COV),int(F.finished.sum())*2],events=[[e['id'],e['deadline_time'],e['average_entry_score']] for e in cur['events']],chips=[[c['name'],c['start_event'],c['stop_event']] for c in cur['chips']],
   rules=dict(cap=cur['game_settings']['max_extra_free_transfers']+1,club=cur['game_settings']['squad_team_limit'],fee=cur['game_settings']['transfers_sell_on_fee'],scoring={k:v for k,v in cur['game_config']['scoring'].items() if not k.startswith('mng') and v not in (0,)}),
   teams=[dict(id=x['id'],c=x['code'],n=x['name'],s=x['short_name'],att=rd(tm['att'][x['code']],3),dfn=rd(tm['dfn'][x['code']],3),odc=rd(ctx['odc'].get(x['code'],1),3)) for x in cur['teams']],mu=rd(tm['mu'],3),ha=rd(tm['home'],3),nb=misc['nb'],bps=BP,submin=rd(mm['submin'],1),
-  players=players,fx=fx,acc=acc,cbw=CBW)
+  players=players,fx=fx,acc=acc,cbw=CBW,**(dict(top=TOP) if TOP else {}))
 json.dump(data,open(f'{APP}/data.json','w'),separators=(',',':'),ensure_ascii=False,default=lambda o:o.item()); json.dump(dict(cols='gw opp home mins start g a xg xa cs gc dc sv bonus yc pts shots sot box kp bcm pk'.split(),p=hist,h2h=h2h),open(f'{APP}/hist.json','w'),separators=(',',':'),default=lambda o:o.item())
 # ---- every earlier Premier League appearance of this season's players, for their long-term record
 cn={}; mt=rcsv(f'{PD}/master_team_list.csv'); SH={'Swansea':'SWA','Stoke':'STK','West Brom':'WBA','Huddersfield':'HUD','Cardiff':'CAR','Watford':'WAT','Middlesbrough':'MID','Norwich':'NOR','Sheffield Utd':'SHU','Hull':'HUL'}

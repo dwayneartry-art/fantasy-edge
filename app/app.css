@@ -61,3 +61,5 @@ details>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
 .wians{margin-top:14px;padding:12px 14px;border-radius:12px;background:var(--panel)}.wians p{white-space:pre-line}.wians .b{color:var(--mute);margin-bottom:4px}
 #wibar,#wibox{scroll-margin-top:calc(60px + var(--top))}
 .note .nm,.wians .nm{min-height:0}
+
+.own{display:grid;gap:8px;margin:6px 0}.own div{display:grid;grid-template-columns:118px 1fr 44px auto;gap:10px;align-items:center;font-size:15px}.own i{height:8px;border-radius:4px;background:var(--line);overflow:hidden;display:block}.own u{display:block;height:100%;background:var(--good);border-radius:4px}.own b{text-align:right}.own small{min-width:78px;text-align:right;color:var(--mute);font-size:13px}

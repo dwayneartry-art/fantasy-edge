@@ -47,6 +47,7 @@ npx wrangler pages dev app  # with the server functions
 
 - Forecasts use FPL's injury flags only. No press conferences, predicted line-ups or bookmaker odds.
 - FPL publishes your team as it was at the last deadline. Later transfers must be added by hand or from a screenshot.
-- Elite managers, expert consensus, push notifications, accounts and live scores are not built. See `docs/CHECKLIST.md`.
+- Top managers' squads are from the last deadline, because FPL keeps the current week private.
+- Push notifications, accounts and live scores are not built. See `docs/CHECKLIST.md`.
 - FPL's data feed is undocumented and could change or be withdrawn. Personal use is one thing. Get permission before charging for this or running it for the public.
 - Next season needs new folder names in `pipeline/ingest.py` and `run.sh`.
