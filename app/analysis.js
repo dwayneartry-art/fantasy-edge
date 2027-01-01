@@ -181,7 +181,7 @@
     const p = P(id), l = last5(id), f = flag(p); if (f === 2) return { k: 'out', t: 'Out', d: p.news || 'Not expected to play.' }; if (!l || l.n < 3) return { k: 'thin', t: 'Too early to say', d: `Only ${l ? l.n : 0} appearance${l && l.n === 1 ? '' : 's'} this season.`, l };
     const fr = pctl(p, x => last5(x.id)?.ppg), ou = pctl(p, x => EVS(x, 0, 5)), hot = fr >= .8, cold = fr <= .3, hi = ou >= .75, lo = ou <= .4, rank = starters(p).filter(x => EVS(x, 0, 5) > EVS(p, 0, 5)).length + 1, ps = { 1: 'goalkeepers', 2: 'defenders', 3: 'midfielders', 4: 'forwards' }[p.p];
     const form = hot ? 'In form' : cold ? (p.p > 2 && trend(id).k === 'unlucky' ? 'Unlucky lately' : 'Low scores lately') : 'Steady', next = hi ? 'good outlook' : lo ? 'weak outlook' : 'fair outlook', k = hot && !lo ? 'go' : hi ? 'go' : cold && lo ? 'stop' : 'wait';
-    const d = `${l.pts} points in his last ${l.n} matches${fr != null ? `, ${fr >= .5 ? `better than ${Math.round(fr * 100)}%` : `lower than ${Math.round((1 - fr) * 100)}%`} of regular ${ps}` : ''}. Forecast ${EVS(p, 0, 5).toFixed(1)} over the next 5, number ${rank} of ${starters(p).length} regular ${ps}.`;
+    const d = `${l.pts} points in his last ${l.n} matches${fr != null ? `, ${fr >= .5 ? `better than ${Math.round(fr * 100)}%` : `lower than ${Math.round((1 - fr) * 100)}%`} of regular ${ps}` : ''}. Forecast ${(Math.round(EVS(p, 0, 5) * 10) / 10).toFixed(1)} over the next 5, number ${rank} of ${starters(p).length} regular ${ps}.`;
     return { k, t: `${form}, ${next}`, d, l, fr, ou, rank, of: starters(p).length };
   }
   /* facts for the "why" lists: each one comes from match data, newest first */
