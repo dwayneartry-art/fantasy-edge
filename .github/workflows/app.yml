@@ -11,7 +11,7 @@ jobs:
   app:
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    environment: { name: github-pages, url: '${{ steps.site.outputs.page_url }}' }
+    environment: { name: github-pages, url: '${{ steps.site.outputs.page_url || steps.again.outputs.page_url }}' }
     env: { LIVE: 'https://dwayneartry-art.github.io/fantasy-edge/live.json' }
     steps:
       - uses: actions/checkout@v4
@@ -44,5 +44,12 @@ jobs:
           sed -i "s/'fe-dev'/'fe-${GITHUB_SHA::8}'/" site/sw.js
       - uses: actions/upload-pages-artifact@v3
         with: { path: site }
+      # GitHub sometimes can't see an upload made a second ago, so wait and try once more.
       - id: site
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - if: steps.site.outcome == 'failure'
+        run: sleep 45
+      - if: steps.site.outcome == 'failure'
+        id: again
         uses: actions/deploy-pages@v4
