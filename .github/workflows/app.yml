@@ -5,7 +5,7 @@ on:
   push: { branches: [main] }
   schedule: [{ cron: '7,37 * * * *' }]
   workflow_dispatch: { inputs: { full: { description: 'Rebuild the forecasts too', type: boolean, default: true } } }
-permissions: { contents: write, pages: write, id-token: write }
+permissions: { contents: write, pages: write, id-token: write, actions: write }
 concurrency: { group: app, cancel-in-progress: false }
 jobs:
   app:
@@ -19,6 +19,12 @@ jobs:
         with: { node-version: '22' }
       - id: live
         run: node pipeline/live.mjs live.json "$LIVE"
+      # GitHub's timers can be late, so this job also makes sure the live scores are running on match days.
+      - if: github.event_name == 'schedule'
+        continue-on-error: true
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          if [ "$(node pipeline/matchday.mjs due)" = yes ] && [ "$(gh run list --workflow matchday.yml --limit 10 --json status --jq '[.[]|select(.status!="completed")]|length')" = 0 ]; then gh workflow run matchday.yml --ref main; fi
       - id: go
         run: echo "full=${{ github.event_name != 'push' && (inputs.full || steps.live.outputs.full == 'true') }}" >> "$GITHUB_OUTPUT"
       - if: steps.go.outputs.full == 'true'

@@ -4,7 +4,7 @@ name: Match day
 on:
   schedule: [{ cron: '2,17,32,47 * * * *' }]
   workflow_dispatch: {}
-permissions: { contents: write }
+permissions: { contents: write, actions: write }
 concurrency: { group: matchday, cancel-in-progress: false }
 jobs:
   live:
@@ -18,4 +18,9 @@ jobs:
           git config --global user.name "fantasy-edge-bot"; git config --global user.email "bot@users.noreply.github.com"
           if git fetch -q --depth 1 origin live; then git worktree add -q ../live FETCH_HEAD; cd ../live && git checkout -q --orphan feed && git commit -q -m live
           else git worktree add -q --detach ../live; cd ../live && git checkout -q --orphan feed && git rm -rfq . && echo "Live points for the app. Written by the Match day job." > README.md && git add README.md && git commit -q -m live; fi
-      - run: node pipeline/matchday.mjs ../live
+      - id: go
+        run: node pipeline/matchday.mjs ../live
+      # A run can last under six hours. On a long day it hands over to a new one.
+      - if: steps.go.outputs.more == 'true'
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh workflow run matchday.yml --ref main

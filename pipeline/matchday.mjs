@@ -1,5 +1,6 @@
 // Live points while matches are on. Reads FPL every minute and keeps one small file, gw.json, on the `live` branch, which the app reads directly.
 // Usage: node pipeline/matchday.mjs <folder that is a checkout of the live branch> [once]
+//        node pipeline/matchday.mjs due     says whether a match is on or about to start
 import fs from 'node:fs'; import path from 'node:path'; import { execFileSync } from 'node:child_process';
 const API = 'https://fantasy.premierleague.com/api/', ROOT = path.join(import.meta.dirname, '..'), sleep = ms => new Promise(r => setTimeout(r, ms)), MIN = 6e4, int = v => Number.isFinite(+v) ? Math.trunc(+v) : 0;
 const get = async u => { const r = await fetch(API + u, { headers: { 'user-agent': 'fantasy-edge (personal FPL helper)' }, signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Error(`${u} ${r.status}`); return r.json(); };
@@ -28,15 +29,16 @@ export function wait(fx, now = Date.now()) {
 }
 const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(import.meta.filename)) {
-  const [dir, once] = process.argv.slice(2), file = path.join(dir, 'gw.json'), end = Date.now() + 330 * MIN; let sent = 0, fails = 0, last = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '', fc = null, fcGw = 0;
+  if (process.argv[2] === 'due') { let w = Infinity; try { const ev = (await get('bootstrap-static/')).events.find(e => e.is_current); if (ev) w = wait((await get(`fixtures/?event=${ev.id}`)).map(f => [f.id, f.team_h, f.team_a, f.kickoff_time, f.finished ? 3 : f.finished_provisional ? 2 : f.started ? 1 : 0])); } catch (e) { console.error(e.message); } console.log(w < 80 * MIN ? 'yes' : 'no'); process.exit(0); }
+  const [dir, once] = process.argv.slice(2), file = path.join(dir, 'gw.json'), end = Date.now() + 330 * MIN; let sent = 0, fails = 0, more = true, last = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '', fc = null, fcGw = 0;
   const same = (a, b) => { try { const x = JSON.parse(a), y = JSON.parse(b); delete x.at; delete y.at; return JSON.stringify(x) === JSON.stringify(y); } catch { return false; } };
   while (Date.now() < end) {
     let L = null; try { const boot = await get('bootstrap-static/'), ev = boot.events.find(e => e.is_current); if (!ev) { console.log('no gameweek yet'); break; } if (fcGw !== ev.id) { fc = forecastOf(ev.id, ev.deadline_time); fcGw = ev.id; console.log(`GW${ev.id}: forecasts for ${Object.keys(fc).length} players`); } const [fx, live] = await Promise.all([get(`fixtures/?event=${ev.id}`), get(`event/${ev.id}/live/`)]); L = build(boot, fx, live, fc, new Date().toISOString()); fails = 0; } catch (e) { console.log('FPL:', e.message); if (++fails > 20) break; }
     if (L) {
       const t = JSON.stringify(L); if (!same(t, last)) { fs.writeFileSync(file, t); last = t; if (git(dir, 'status', '--porcelain')) { git(dir, 'add', 'gw.json'); git(dir, 'commit', '-q', '--amend', '-m', `GW${L.gw} live ${L.at.slice(0, 16)}`); try { git(dir, 'push', '-q', '--force', 'origin', 'HEAD:live'); sent++; if (sent === 1 || sent % 20 === 0) console.log(`sent ${sent}, ${t.length} bytes, ${Object.keys(L.p).length} players`); } catch (e) { console.log('push:', String(e.stderr || e.message).slice(0, 200)); last = ''; } } }
-      const w = wait(L.fx); if (once || w > 80 * MIN) { console.log(once ? 'once' : Number.isFinite(w) ? `next match in ${Math.round(w / MIN)} min` : 'no more matches'); break; }
+      const w = wait(L.fx); if (once || w > 80 * MIN) { console.log(once ? 'once' : Number.isFinite(w) ? `next match in ${Math.round(w / MIN)} min` : 'no more matches'); more = false; break; }
       await sleep(w ? Math.min(w, 5 * MIN) : MIN);
     } else await sleep(MIN);
   }
-  console.log(`finished, sent ${sent}`);
+  console.log(`finished, sent ${sent}`); if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `more=${more}\n`); /* stopped by the clock, not the fixtures: another run takes over */
 }
