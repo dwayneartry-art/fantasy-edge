@@ -73,3 +73,10 @@ FPL adds running bonus to a player's points about 20 minutes into a match. Befor
 `tm[8]` in `data.json` is each player's effective ownership in the top 1,000: the share starting him, plus the share captaining him, plus the share with Triple Captain on him.
 
 Only finished gameweeks count in the test record. A gameweek in progress is left out until FPL marks it finished.
+
+## Teams and leagues by FPL ID
+
+`server/index.js` runs on Cloudflare Workers and passes on a few public FPL pages: a team, its history, its transfers, its picks at a deadline, and a classic league's standings. It is read only, answers only this app, keeps nothing except short-lived copies, and returns only the fields the app uses. An ID is stored on the phone that typed it.
+
+A league total is the score before the gameweek (`total_points - points + transfer cost`) plus the live score, so it moves with the matches even while FPL's own table waits. After a Free Hit the squad carried forward is the one from the gameweek before.
+

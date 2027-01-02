@@ -1,0 +1,73 @@
+/* Public FPL teams and mini-leagues by ID. FPL doesn't let other websites read it, so these go through a small read-only helper (server/index.js).
+   There is no login. Your ID stays on this phone and is only sent to ask for your own public team. */
+const HELP = 'https://fantasy-edge.dwayneartry.workers.dev';
+async function help(p) {
+  let r; try { r = await fetch(HELP + p, { signal: AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined }); } catch { throw new Error('Couldn\'t reach FPL. Check your connection and try again'); }
+  if (r.status === 404) throw Object.assign(new Error('FPL has no team or league with that number'), { none: 1 }); if (!r.ok) throw new Error('FPL is busy or updating. Try again in a few minutes'); return r.json();
+}
+const readNum = (v, kind) => { const t = String(v || ''), m = t.match(new RegExp(`${kind}/(\\d{1,10})`)) || t.match(/^\s*(\d{1,10})\s*$/); return m && +m[1] ? +m[1] : 0; };
+/* the last gameweek whose deadline has passed: its teams are public */
+const lockedGw = () => past() ? GW() : GW() - 1;
+const inTurn = async (a, n, f) => { const r = []; let i = 0; await Promise.all(Array.from({ length: Math.min(n, a.length) }, async () => { while (i < a.length) { const k = i++; r[k] = await f(a[k]); } })); return r; };
+/* FPL's picks, checked, as a line-up */
+function picksL(k) { const a = (k.picks || []).slice().sort((x, y) => x.position - y.position), ids = a.map(p => p.element), c = a.find(p => p.is_captain), v = a.find(p => p.is_vice_captain); if (ids.length !== 15 || !c || !v || !ids.every(P)) throw new Error('Some of those players aren\'t in our data yet. Try again later today'); return { xi: ids.slice(0, 11), bench: ids.slice(11), cap: c.element, vc: v.element }; }
+/* what each player cost to buy, for the selling price: the latest time he was bought, or the price he started the season at */
+function paid(ids, moves, chips) { const fh = new Set((chips || []).filter(c => c.name === 'freehit').map(c => c.event)), b = {}; for (const m of (moves || []).filter(m => !fh.has(m.gw)).sort((x, y) => x.gw - y.gw)) b[m.in] = m.cost; return Object.fromEntries(ids.map(i => [i, b[i] || P(i).c0]).filter(x => x[1])); }
+/* one manager's team at the last deadline, and the squad he carries into the next one */
+async function readEntry(id, full) {
+  const e = await help(`/entry/${id}`); if (!e.gw) throw new Error('That team hasn\'t played a gameweek yet'); const g = e.gw, k = await help(`/entry/${id}/picks/${g}`), L = picksL(k), out = { id, name: e.team, gw: g, leagues: e.leagues || [], locked: { L, chip: CH[k.chip] ? k.chip : '', hit: k.hit || 0 } }; if (!full) return out;
+  const [h, mv] = await Promise.all([help(`/entry/${id}/history`), help(`/entry/${id}/transfers`).catch(() => [])]); let b = k, B = L; if (k.chip === 'freehit' && g > 1) { b = await help(`/entry/${id}/picks/${g - 1}`); B = picksL(b); out.fh = 1; } const ids = [...B.xi, ...B.bench], chips = {};
+  for (const c of FE.D.chips.filter(c => c[1] <= g + 1 && c[2] >= g + 1)) chips[c[0]] = (h.chips || []).some(x => x.name === c[0] && x.event >= c[1]) ? 'used' : 'yes';
+  out.squad = { ids: [1, 2, 3, 4].flatMap(z => ids.filter(i => P(i).p === z)), L: B, bank: b.bank ?? 0, ft: ftFrom(h, g), buy: paid(ids, mv, h.chips), chips }; return out;
+}
+/* ---------- adding a team by its number ---------- */
+async function fromFPL(v) {
+  const id = readNum(v, 'entry'); if (!id) return toast('Paste your FPL team ID, or a link that has /entry/ and a number in it.'); const t = IM.target, st = (s, bad) => { const e = $('#idst'); if (e) e.innerHTML = s ? `<p class="note ${bad ? 'warn' : ''}" role="status">${esc(s)}</p>` : ''; }; st('Reading the team from FPL…');
+  try {
+    const d = await readEntry(id, t === 'sq');
+    if (t === 'rival') { if (!addRival({ name: d.name, ids: [...d.locked.L.xi, ...d.locked.L.bench], L: d.locked.L, gw: d.gw, chip: d.locked.chip, id })) return; closeSheet(); go('rival'); draw(false); return toast(`${d.name} added. Their team updates itself after each deadline.`); }
+    if (t === 'live') { if (d.gw !== G.gw) throw new Error(`FPL is still showing GW${d.gw}. Try again shortly`); S.gws[d.gw] = d.locked; save(); closeSheet(); go('live'); draw(false); return toast('Saved. Your score is updated.'); }
+    const q = d.squad; Object.assign(IM, { ids: q.ids, L: q.L, bank: q.bank, ft: q.ft, buy: q.buy, chips: q.chips, name: d.name, src: 'public', gw: d.gw, fh: d.fh, locked: d.locked, fid: { id, name: d.name, leagues: d.leagues, gw: d.gw } }); if (S.sq && !S.sq.demo && S.sq.at > deadline(d.gw)) IM.newer = S.sq.at; S.pub = { ids: q.ids, gw: d.gw, at: Date.now() }; save(); confirmSquad();
+  } catch (x) { st(`${x.message}.`, 1); if (!$('#idst')) toast(`${x.message}.`); }
+}
+const idForm = (t, label) => `<form data-f="fplid"><label class="field"><span>${label}</span><input type="text" id="fid" inputmode="url" autocomplete="off" autocapitalize="off" placeholder="1234567"></label><button class="btn">${t}</button></form><div id="idst"></div><details class="how"><summary>Where do I find it?</summary><ol class="shots2"><li><b>Open fantasy.premierleague.com in your browser</b><span>Sign in there as usual. Never give this app your FPL password.</span></li><li><b>Tap Points</b><span>The address at the top now has <b>/entry/1234567/</b> in it. That number is the ID. You can paste the whole address.</span></li></ol><p class="sm mute">If the FPL app offers Share Team, the link it gives you works here too.</p></details>`;
+
+/* ---------- keeping up to date: after each deadline the new teams are read once ---------- */
+let syAt = 0, syBusy = false;
+function takeSquad(d) { const g = d.gw; if (S.sq && !S.sq.demo && S.sq.at > deadline(g)) return false; S.sq = { ...d.squad, at: Date.now(), gw: g + 1, src: 'public', name: d.name }; S.roll = null; return true; }
+async function syncFPL() {
+  if (inClaude || !FE.D || syBusy || document.visibilityState !== 'visible') return; const f = S.fid, g = lockedGw(); if (f && f.wait && !past() && f.wait.gw === g) { const ok = takeSquad(f.wait); f.wait = null; save(); if (ok) { draw(true); toast(`Your team is up to date with FPL, as it was at the GW${g} deadline.`); } }
+  const late = S.rivals.filter(r => r.id && !(r.t && r.t[g])); if (Date.now() - syAt < 6e5 || !(f && f.gw < g || late.length || S.league && S.league.gw < g)) return; syAt = Date.now(); syBusy = true;
+  try {
+    if (f && f.gw < g) { const d = await readEntry(f.id, true); if (d.gw === g) { S.gws[g] = d.locked; f.gw = g; f.leagues = d.leagues; f.name = d.name; if (past()) f.wait = { gw: g, squad: d.squad, name: d.name }; const ok = !past() && takeSquad(d); save(); draw(true); if (ok) toast(`Your team is up to date with FPL, as it was at the GW${g} deadline.`); } }
+    await inTurn(late, 4, async r => { try { const k = await help(`/entry/${r.id}/picks/${g}`), L = picksL(k); r.ids = [...L.xi, ...L.bench]; r.L = L; r.t = { ...(r.t || {}), [g]: { ...L, chip: CH[k.chip] ? k.chip : '', hit: k.hit || 0 } }; for (const x in r.t) if (+x < g - 3) delete r.t[x]; } catch { } }); if (late.length) { save(); if (['rival', 'live'].includes(route()[0])) draw(true); }
+    if (S.league && S.league.gw < g) await loadLeague(S.league.id, true);
+  } catch { } finally { syBusy = false; }
+}
+
+/* ---------- mini-leagues ---------- */
+async function loadLeague(id, quiet) {
+  if (UI.lgBusy) return; UI.lgBusy = id; UI.lgErr = ''; if (!quiet) draw(true);
+  try {
+    const t = await help(`/league/${id}`), g = lockedGw(), old = S.league && S.league.id === id && S.league.gw === g ? S.league.rows : []; if (!t.teams.length) throw new Error('That league has no scores yet'); let n = 0;
+    const rows = (await inTurn(t.teams, 6, async m => { const o = old.find(r => r.id === m.id && r.L); let r = o; if (!o) { try { const k = await help(`/entry/${m.id}/picks/${g}`); r = { L: picksL(k), chip: CH[k.chip] ? k.chip : '', hit: k.hit || 0, base: k.before, pts: k.points - (k.hit || 0) }; } catch { r = { base: m.total, pts: 0 }; } } n++; const e = $('#lgst'); if (e) e.textContent = `${n} of ${t.teams.length} teams`; return { ...r, id: m.id, n: m.team, m: m.manager }; }));
+    if (!rows.some(r => r.L)) throw new Error('FPL hasn\'t published this gameweek\'s teams yet. Try again shortly'); S.league = { id, name: t.name, gw: g, at: Date.now(), more: t.more, rows }; save(true);
+  } catch (x) { UI.lgErr = x.message; } finally { UI.lgBusy = 0; if (['league', 'rival', 'live'].includes(route()[0]) && $('#sheet').hidden) draw(true); }
+}
+/* everyone's total: what they had before this gameweek, plus their live score now */
+function leagueRows(z = S.league) { const lv = liveOn() && G.gw === z.gw, a = z.rows.map(r => { const Z = lv && r.L && r.L.xi.every(P) && r.L.bench.every(P) ? liveScore(r.L, r.chip, r.hit) : null, p = Z ? Z.pts : r.pts || 0; return { ...r, Z, p, tot: (r.base || 0) + p, left: Z ? Z.on + Z.left : null, me: !!S.fid && S.fid.id === r.id }; }); for (const r of a) { r.k = 1 + a.filter(x => x.tot > r.tot).length; r.up = 1 + a.filter(x => (x.base || 0) > (r.base || 0)).length - r.k; } return a.sort((x, y) => x.k - y.k || y.p - x.p); }
+const nth = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'), mvd = r => r.up ? `<span style="color:var(--${r.up > 0 ? 'good' : 'bad'})">${r.up > 0 ? '▲' : '▼'}${Math.abs(r.up)}</span>` : '';
+const lgTable = a => `<table class="lt lg"><thead><tr><th class="name">Team</th><th>Left</th><th>GW</th><th>Total</th></tr></thead><tbody>${a.map(r => `<tr class="${r.me ? 'on' : ''}"><td class="name"><button data-a="lgteam" data-v="${r.id}"><i>${r.k}</i><span><b>${r.me ? 'You' : esc(r.n)}</b><small>${esc(r.me ? r.n : r.m)} ${mvd(r)}</small></span></button></td><td>${r.left ?? '–'}</td><td><b>${r.p}</b></td><td>${r.tot}</td></tr>`).join('')}</tbody></table>`;
+const lgSay = a => { const me = a.find(r => r.me); if (!me) return `${a.length} teams. ${esc(a[0].n)} leads with ${a[0].tot}.`; const up = a.filter(r => r.tot > me.tot).at(-1), dn = a.find(r => r.tot < me.tot); return `You're <b>${nth(me.k)} of ${a.length}</b>${me.up ? `, ${me.up > 0 ? 'up' : 'down'} ${Math.abs(me.up)} this gameweek` : ''}. ${up ? `${ptw(up.tot - me.tot)} behind ${esc(up.n)}.` : dn ? `${ptw(me.tot - dn.tot)} clear of ${esc(dn.n)}.` : ''}`; };
+/* the rows around you, for the Live and Rivals screens */
+function leagueBand() { const z = S.league; if (!z) return ''; const a = leagueRows(z), i = Math.max(0, a.findIndex(r => r.me)), s = Math.max(0, Math.min(i - 2, a.length - 5)); return `<section class="band"><h2>${esc(z.name)}</h2><p>${lgSay(a)}</p>${lgTable(a.slice(s, s + 5))}<div class="btns"><button class="btn alt sm2" data-a="go" data-v="league">${a.length > 5 ? `See all ${a.length}` : 'Open the league'}</button></div></section>`; }
+const lgPick = () => { const a = ((S.fid && S.fid.leagues) || []).filter(l => l.id !== S.league?.id); return `${a.length ? `<ul class="list">${a.map(l => gl('league', l.id, esc(l.name), l.rank ? `You were ${nth(l.rank)} at FPL's last update` : 'Mini-league')).join('')}</ul>` : ''}<form data-f="lgid" class="pst"><label class="field"><span>${a.length ? 'Or paste another league\'s' : 'League'} ID or link</span><input type="text" id="lgid" inputmode="url" autocomplete="off" autocapitalize="off" placeholder="fantasy.premierleague.com/leagues/…"></label><button class="btn alt">Open</button></form>`; };
+function league() {
+  const z = S.league, busy = UI.lgBusy ? `<p class="note" role="status">Reading the league from FPL. <span id="lgst"></span></p>` : UI.lgErr ? `<p class="note warn">${esc(UI.lgErr)}.</p>` : '';
+  if (!z || UI.lgBusy && UI.lgBusy !== z.id) return `<section class="band"><h2>Your mini-leagues</h2>${busy || '<p>See the whole table move as the goals go in.</p>'}${S.fid || z ? '' : '<div class="btns"><button class="btn" data-a="import">Add my team by FPL ID</button></div><p class="sm mute" style="margin-top:8px">Your leagues are then listed here.</p>'}${UI.lgBusy ? sk : lgPick()}</section>`;
+  const a = leagueRows(z), me = a.find(r => r.me), T2 = a.filter(r => r.L), cap = {}, own = {}; for (const r of T2) { cap[r.L.cap] = (cap[r.L.cap] || 0) + 1; for (const i of r.L.xi) own[i] = (own[i] || 0) + 1; } const top = o => Object.entries(o).map(([i, n]) => [+i, n]).filter(x => P(x[0])).sort((x, y) => y[1] - x[1]), mine = me && me.L ? new Set([...me.L.xi, ...me.L.bench]) : null, lvp = i => liveOn() && G.gw === z.gw && G.p[i] ? `${ptw(G.p[i][0] + G.p[i][1])} so far` : vs(P(i).t), swl = (l, c) => l.map(([i, n]) => `<button class="sw" data-a="${liveOn() && G.gw === z.gw ? 'lp' : 'player'}" data-v="${i}"><span>${esc(P(i).n)}<small>${lvp(i)}</small></span><b class="num">${n}<small>${c}</small></b></button>`).join('');
+  return `<section class="band"><h2>${esc(z.name)}</h2>${busy}<p>${lgSay(a)}</p>${lgTable(a)}<p class="sm mute" style="margin-top:8px">${liveOn() && G.gw === z.gw ? `GW${z.gw} ${liveDone() ? 'scores' : 'live, with bonus, automatic subs and hits'}. ` : ''}Arrows show places gained or lost since the gameweek started.${z.more ? ' FPL shows the top 50 here.' : ''}</p><div class="btns"><button class="btn alt sm2" data-a="league" data-v="${z.id}">Refresh</button></div></section>
+  ${T2.length > 2 ? `<section class="band"><h2>What the league is doing</h2><p><b>Captains:</b> ${top(cap).slice(0, 4).map(([i, n]) => `${tap(i)} ${n}`).join(', ')}.</p>${mine ? `<div class="two gl2" style="margin-top:12px"><div><h3>They have, you don't</h3>${swl(top(own).filter(x => !mine.has(x[0])).slice(0, 4), `of ${T2.length}`) || '<p class="sm mute">Nobody</p>'}</div><div><h3>Your edge</h3>${swl(me.L.xi.map(i => [i, own[i] || 1]).sort((x, y) => x[1] - y[1]).slice(0, 4), `of ${T2.length}`)}</div></div>` : ''}</section>` : ''}
+  <section class="band"><h2>Another league</h2>${lgPick()}</section>`;
+}
+function leagueTeam(id) { const r = leagueRows().find(r => r.id === id); if (!r) return; const have = S.rivals.some(x => x.id === id); sheet(`<h2>${r.me ? 'Your team' : esc(r.n)}</h2><p>${r.me ? '' : `${esc(r.m)}. `}${nth(r.k)} with ${ptw(r.tot)}, ${r.p} this gameweek.${r.chip ? ` ${CH[r.chip]} played.` : ''}${r.hit ? ` Took a ${r.hit}-point hit.` : ''}</p>${r.me || !r.L ? '' : `<div class="btns"><button class="btn ${have ? 'alt' : ''}" data-a="${have ? 'go' : 'lgrival'}" data-v="${have ? `rival-${S.rivals.findIndex(x => x.id === id)}` : id}">${have ? 'See how you compare' : 'Add as a rival'}</button></div>`}${r.L ? `<div style="margin:16px -16px 0">${r.Z ? lpitch(r.Z, r.L) : pitch(r.L, 0)}</div>` : '<p class="note">FPL didn\'t give us this team. Refresh the league to try again.</p>'}`); }

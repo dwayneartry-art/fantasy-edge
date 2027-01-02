@@ -130,7 +130,7 @@ const ASK = (() => {
   async function route(q) {
     const h = q.has, P1 = q.players.length, any = q.alts.flat().length, sq = S.sq;
     if (h(/ (deadline|what time|cut ?off) /) ) return `The GW${GW()} deadline is ${day(deadline())}, your phone's time.`;
-    if (!any && !P1 && (/ (live|how am i doing|how did i do|my score|my points|my total|on course|still to play|left to play|provisional|bonus so far|auto ?subs?|automatic subs?) /.test(' ' + norm(q.text) + ' ')) && !h(/ (next|forecast|projected|expected) /)) return liveSay();
+    if (!any && !P1 && (/ (live|how am i doing|how did i do|my score|my points|my total|on course|still to play|left to play|provisional|bonus so far|auto ?subs?|automatic subs?) /.test(' ' + norm(q.text) + ' ')) && !h(/ (next|forecast|projected|expected|leagues?) /)) return liveSay();
     if (h(/ (rating|rate my|score my) /) && !P1) { const r = await calc('rating', bare(need())); return `Your team rates ${r.score} out of 100.\n50 is a team of the most-owned players. 100 is the best squad your money could buy, by our forecast for the next five gameweeks.${sample()}`; }
     if (h(/ (help|what can (you|i)) /) && !P1 && !q.clubs.length && q.text.length < 40) return HELP;
     if (/\b(based on|(your|what|which|the) (data )?sources?|where (do|does|did|are|is) .*(come|from|get)|how (do|can|would) (you|i) (know|trust)|trust (you|this|it|the)|how does (it|this|the app) work|how (accurate|reliable|good) (is|are) (it|this|you|the (app|advice|forecasts?))|what('?s| is) (it|this) using|credib|prove (it|this))\b/i.test(q.text.replace(/’/g, "'"))) return trust(q);
@@ -146,7 +146,7 @@ const ASK = (() => {
     if (h(/ (any good|how good|rate|review|assess|thoughts on|what do you think of) /) && h(/ my (\w+ )?(team|squad|side) /)) { const L = lineupOf(need()); return `Forecast for GW${GW()}: ${f1(FE.evLineup(L))} points, captain ${nm(L.cap)}.\n\n${await quick(2)}${sample()}`; }
     if (h(/ (bench|benching|start|starting|line ?up|xi|eleven) /) && !q.pos.length && !h(/ (likely|chance|will) /)) return line(q);
     if (h(/ (penalt\w*|pens?|spot kicks?) /)) return pens(q);
-    if (h(/ mini ?leagues? | rivals? /)) { if (!S.rivals.length) return 'Open More, then Rivals, and send a friend your team. When they send theirs back you\'ll see your chance of beating them, and a live table on match days.'; need(); return `Your chances in GW${GW()}:\n${rivalOdds().map(x => `${x.n}: ${pc(x.w)} chance you score more. They\'re forecast ${f1(x.ev)}, captain ${nm(x.cap)}`).join('\n')}\n\nOpen More, then Rivals, to see who decides it.`; }
+    if (S.league && h(/ (mini ?)?leagues? /)) return `${S.league.name}: ${lgSay(leagueRows()).replace(/<[^>]+>/g, '')}\n\nOpen More, then Mini-league, for the whole table.`; if (h(/ mini ?leagues? | rivals? /)) { if (!S.rivals.length) return 'Open More, then Rivals, and send a friend your team. When they send theirs back you\'ll see your chance of beating them, and a live table on match days.'; need(); return `Your chances in GW${GW()}:\n${rivalOdds().map(x => `${x.n}: ${pc(x.w)} chance you score more. They\'re forecast ${f1(x.ev)}, captain ${nm(x.cap)}`).join('\n')}\n\nOpen More, then Rivals, to see who decides it.`; }
     if (h(/ (hits?|minus 4|minus four) /)) return quick(1);
     if (h(/ (fixtures?|schedule|run of games|who do|upcoming) /)) return fixtures(q);
     if (q.clubs.length && h(/ (win|beat|lose|draw|result|score prediction|predict|prediction|against|v|vs) /)) return match(q);

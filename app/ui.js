@@ -9,7 +9,7 @@ const deadline = g => new Date(FE.D.events[(g || GW()) - 1][1]);
 const inClaude = !!(window.claude && window.claude.use), CFG = { fpl: false, ai: false, team: null }, keyOf = () => { try { return localStorage.getItem('fe-key') || ''; } catch { return ''; } };
 
 /* ---------- state: saved in this browser, and in the artifact's private store when signed in ---------- */
-const EMPTY = { v: 1, at: 0, sq: null, pub: null, rivals: [], drafts: [], done: {}, log: [], cmp: [], prefs: { H: 5, style: 'points', maxHit: 8, maxT: 5, minBank: 0, lock: [], ban: [], want: {}, clubs: [], lead: 'balanced' }, wi: null, theme: '', gws: {}, res: {}, watch: [], roll: null, seen: {}, name: '' };
+const EMPTY = { v: 1, at: 0, sq: null, pub: null, rivals: [], drafts: [], done: {}, log: [], cmp: [], prefs: { H: 5, style: 'points', maxHit: 8, maxT: 5, minBank: 0, lock: [], ban: [], want: {}, clubs: [], lead: 'balanced' }, wi: null, theme: '', gws: {}, res: {}, watch: [], roll: null, seen: {}, name: '', fid: null, league: null };
 let S = structuredClone(EMPTY), cloud = null, saveT;
 const merge = o => { const s = { ...structuredClone(EMPTY), ...o, prefs: { ...structuredClone(EMPTY.prefs), ...(o.prefs || {}) } }; if (s.rival) { if (!s.rivals.length) s.rivals = [s.rival]; delete s.rival; } return s; };
 /* Safari and the app on the home screen keep separate storage but, as far as we know, share this cache, so a team added in one can turn up in the other. The Claude key is never in it. */

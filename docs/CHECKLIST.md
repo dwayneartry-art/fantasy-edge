@@ -32,7 +32,8 @@ Updated 1 January 2027. "Tested" means an automated test or a browser run covers
 | 51 Rotation | Built | |
 | 52 Prices | Built, tested | Checked about twice an hour and after each nightly change. FPL's own meter for what is next. No push alerts |
 | 53 Deadline alerts | Partial | Shown on Home. No push notifications |
-| 54 Mini-leagues | Partial | Up to 20 rivals, added by link or screenshot, with a live table and win chances. Importing a whole league needs the FPL proxy |
+| 54 Mini-leagues | Built | Any public classic league by ID, up to its top 50, with live totals, places gained and who captains whom. Up to 20 rivals with win chances |
+| Team import by FPL ID | Built | Squad, captain, bench, chips, bank, free transfers and purchase prices. Updates itself after each deadline. Transfers made since the deadline are private, so they're confirmed by hand |
 | Live match days | Built | Points, running bonus, automatic subs, projected finish, top 1,000 comparison. Scoring matches the simulator on 1,200 random cases. Live overall rank is not available |
 | Reminders | Partial | Calendar subscription with alerts. Push notifications need a server |
 | Team rating, watchlist, player search, undo | Built | Rating: 50 is the most-owned squad, 100 the best affordable one by our forecast |
