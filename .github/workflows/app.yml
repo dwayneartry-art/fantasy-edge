@@ -40,7 +40,7 @@ jobs:
       - if: github.event_name == 'push'
         run: npm test
       - run: |
-          mkdir site && cp -r app/. site/ && rm -f site/_headers; [ ! -f live.json ] || cp live.json site/
+          mkdir site && cp -r app/. site/ && rm -f site/_headers; node pipeline/calendar.mjs app/data.json site/deadlines.ics; [ ! -f live.json ] || cp live.json site/
           sed -i "s/'fe-dev'/'fe-${GITHUB_SHA::8}'/" site/sw.js
       - uses: actions/upload-pages-artifact@v3
         with: { path: site }

@@ -63,3 +63,13 @@ FPL's terms page did not expose its text to the reader, so its clauses on automa
 - Points per player match the official total within bonus still being added.
 - Shot detail that is not published yet shows as missing, never as zero.
 - Home and away records add up to the season record, and goals for equal goals against across the league.
+
+## Live scores on match days
+
+`pipeline/matchday.mjs` reads `bootstrap-static`, `fixtures` and `event/{gw}/live` once a minute while matches are on and writes `gw.json` to the `live` branch. It holds points, minutes and counts per player, match scores, and our forecast from before the deadline. It holds no managers and no names. The app reads it from `raw.githubusercontent.com` (cached for up to five minutes) and GitHub's contents API (up to one minute, 60 reads an hour per connection) and uses whichever is newer.
+
+FPL adds running bonus to a player's points about 20 minutes into a match. Before that the script works it out from bonus-point scores by FPL's tie rules.
+
+`tm[8]` in `data.json` is each player's effective ownership in the top 1,000: the share starting him, plus the share captaining him, plus the share with Triple Captain on him.
+
+Only finished gameweeks count in the test record. A gameweek in progress is left out until FPL marks it finished.

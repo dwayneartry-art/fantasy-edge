@@ -32,7 +32,10 @@ Updated 1 January 2027. "Tested" means an automated test or a browser run covers
 | 51 Rotation | Built | |
 | 52 Prices | Built, tested | Checked about twice an hour and after each nightly change. FPL's own meter for what is next. No push alerts |
 | 53 Deadline alerts | Partial | Shown on Home. No push notifications |
-| 54 Mini-leagues | Partial | One rival at a time |
+| 54 Mini-leagues | Partial | Up to 20 rivals, added by link or screenshot, with a live table and win chances. Importing a whole league needs the FPL proxy |
+| Live match days | Built | Points, running bonus, automatic subs, projected finish, top 1,000 comparison. Scoring matches the simulator on 1,200 random cases. Live overall rank is not available |
+| Reminders | Partial | Calendar subscription with alerts. Push notifications need a server |
+| Team rating, watchlist, player search, undo | Built | Rating: 50 is the most-owned squad, 100 the best affordable one by our forecast |
 | 55 to 57 Locked advice and review | Built, tested | First real review comes after GW19 |
 | 58 Model tests | Built | One full season for tuning, half a season for testing |
 | 59 to 61 Sources and freshness | Built | |

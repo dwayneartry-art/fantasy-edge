@@ -9,10 +9,14 @@ const deadline = g => new Date(FE.D.events[(g || GW()) - 1][1]);
 const inClaude = !!(window.claude && window.claude.use), CFG = { fpl: false, ai: false, team: null }, keyOf = () => { try { return localStorage.getItem('fe-key') || ''; } catch { return ''; } };
 
 /* ---------- state: saved in this browser, and in the artifact's private store when signed in ---------- */
-const EMPTY = { v: 1, at: 0, sq: null, pub: null, rival: null, drafts: [], done: {}, log: [], cmp: [], prefs: { H: 5, style: 'points', maxHit: 8, maxT: 5, minBank: 0, lock: [], ban: [], want: {}, clubs: [], lead: 'balanced' }, wi: null, theme: '' };
+const EMPTY = { v: 1, at: 0, sq: null, pub: null, rivals: [], drafts: [], done: {}, log: [], cmp: [], prefs: { H: 5, style: 'points', maxHit: 8, maxT: 5, minBank: 0, lock: [], ban: [], want: {}, clubs: [], lead: 'balanced' }, wi: null, theme: '', gws: {}, res: {}, watch: [], roll: null, seen: {}, name: '' };
 let S = structuredClone(EMPTY), cloud = null, saveT;
-const merge = o => ({ ...structuredClone(EMPTY), ...o, prefs: { ...EMPTY.prefs, ...(o.prefs || {}) } });
-function save(quiet) { S.at = Date.now(); try { localStorage.setItem('fantasy-edge', JSON.stringify(S)); } catch { } clearTimeout(saveT); saveT = setTimeout(() => cloud && cloud.set(JSON.parse(JSON.stringify(S))).catch(() => { }), 900); }
+const merge = o => { const s = { ...structuredClone(EMPTY), ...o, prefs: { ...structuredClone(EMPTY.prefs), ...(o.prefs || {}) } }; if (s.rival) { if (!s.rivals.length) s.rivals = [s.rival]; delete s.rival; } return s; };
+/* Safari and the app on the home screen keep separate storage but, as far as we know, share this cache, so a team added in one can turn up in the other. The Claude key is never in it. */
+const CARRY = 'fantasy-edge-carry', standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; let carT;
+function carry() { if (inClaude || !window.caches || standalone()) return; clearTimeout(carT); carT = setTimeout(() => S.sq && caches.open(CARRY).then(c => c.put('carry.json', new Response(JSON.stringify(S), { headers: { 'content-type': 'application/json' } }))).catch(() => { }), 1200); }
+async function pickup() { if (inClaude || S.sq || !window.caches || !standalone()) return false; try { const r = await (await caches.open(CARRY)).match('carry.json'), s = r && await r.json(); if (!s || !s.sq) return false; S = merge(s); localStorage.setItem('fantasy-edge', JSON.stringify(S)); localStorage.setItem('fe-intro', '1'); return true; } catch { return false; } }
+function save(quiet) { S.at = Date.now(); if (typeof freeze === 'function') freeze(); carry(); try { localStorage.setItem('fantasy-edge', JSON.stringify(S)); } catch { } clearTimeout(saveT); saveT = setTimeout(() => cloud && cloud.set(JSON.parse(JSON.stringify(S))).catch(() => { }), 900); }
 async function loadState(rerender) {
   try { const s = JSON.parse(localStorage.getItem('fantasy-edge') || 'null'); if (s) S = merge(s); } catch { }
   if (!inClaude) return;
@@ -22,7 +26,7 @@ async function loadState(rerender) {
 /* ---------- worker ---------- */
 let W = null, wid = 0, wait = {}; const R = new Map();
 function startWorker(data) { try { W = new Worker('worker.js'); W.onmessage = e => { const m = e.data, w = wait[m.id]; if (!w) return; delete wait[m.id]; m.err ? w[1](new Error(m.err)) : w[0](m.r); }; W.onerror = () => { W = null; for (const k in wait) { const w = wait[k]; delete wait[k]; w[2](); } }; W.postMessage({ init: data }); } catch { W = null; } }
-const LOCAL = { analyse: (s, p) => FA.analyse(s, p), strategies: (s, p) => FA.strategies(s, p), chips: (s, n) => FE.chips(s, n), build: o => FE.build(o), plan: o => FE.plan(o), meet: (s, o) => FA.meet(s, o) };
+const LOCAL = { analyse: (s, p) => FA.analyse(s, p), strategies: (s, p) => FA.strategies(s, p), chips: (s, n) => FE.chips(s, n), build: o => FE.build(o), rating: (s, after) => FA.rating(s, after), plan: o => FE.plan(o), meet: (s, o) => FA.meet(s, o) };
 function calc(fn, ...a) { const key = fn + JSON.stringify(a); if (R.has(key)) return R.get(key); const p = new Promise((ok, no) => { const here = () => setTimeout(() => { try { ok(LOCAL[fn](...a)); } catch (e) { no(e); } }, 30); if (!W) return here(); const id = ++wid; wait[id] = [ok, no, here]; W.postMessage({ id, fn, a: JSON.parse(JSON.stringify(a)) }); }); R.set(key, p); p.catch(() => R.delete(key)); if (R.size > 60) R.delete(R.keys().next().value); return p; }
 
 /* ---------- pieces ---------- */
@@ -35,11 +39,11 @@ const ticker = (t, side, n = 5) => `<div class="tick">${FA.run(t, n).slice(0, n 
 const flagTxt = p => FA.flag(p) ? `<span class="act">${FA.flag(p) === 2 ? 'Out' : (p.ch ?? '') + '%'}</span> ` : '';
 const row = (id, v, sub, small, a = 'player') => { const p = P(id); return `<li><button class="pl" data-a="${a}" data-v="${id}">${shirt(p.t)}<span><span class="n">${flagTxt(p)}${esc(p.n)}</span><span class="s">${sub ?? `${T(p.t).s} ${FE.POS[p.p]} ${gbp(p.cost)}, ${vs(p.t)}`}</span></span><span class="v num">${v}${small ? `<small>${small}</small>` : ''}</span></button></li>`; };
 const list = a => `<ul class="list">${a.join('')}</ul>`;
-const seg = (name, cur, o) => `<div class="seg" role="group" aria-label="${name}">${o.map(([k, l]) => `<button data-a="seg" data-v="${name}:${k}" aria-pressed="${k === cur}">${l}</button>`).join('')}</div>`;
+const seg = (name, cur, o) => `<div class="seg ${o.length < 5 ? 'fit' : ''}" role="group" aria-label="${name}">${o.map(([k, l]) => `<button data-a="seg" data-v="${name}:${k}" aria-pressed="${k === cur}">${l}</button>`).join('')}</div>`;
 const chip = (a, v, l, on) => `<button class="chip" data-a="${a}" data-v="${esc(v)}" aria-pressed="${!!on}">${l}</button>`;
 function sheet(html) { $('#sheetb').innerHTML = html; const s = $('#sheet'); if (s.hidden) sheet.from = document.activeElement; s.hidden = false; document.body.style.overflow = 'hidden'; $('.panel').scrollTop = 0; $('.panel').focus({ preventScroll: true }); }
 function closeSheet() { $('#sheet').hidden = true; if (typeof UI === 'object') UI.intro = 0; document.body.style.overflow = ''; $('#sheetb').innerHTML = ''; sheet.from && sheet.from.isConnected && sheet.from.focus({ preventScroll: true }); }
-let toT; function toast(t) { const e = $('#toast'); e.textContent = t; e.hidden = false; clearTimeout(toT); toT = setTimeout(() => e.hidden = true, 3200); }
+let toT; function toast(t, undo) { const e = $('#toast'); e.textContent = t; toast.undo = undo || null; if (undo) { const b = document.createElement('button'); b.dataset.a = 'undo'; b.textContent = 'Undo'; e.append(b); } e.hidden = false; clearTimeout(toT); toT = setTimeout(() => { e.hidden = true; toast.undo = null; }, undo ? 7000 : 3200); }
 function tip(e) { const t = e.target.closest && e.target.closest('[data-tip]'), b = $('#tip'); if (!t) { b.hidden = true; return; } b.textContent = t.dataset.tip; b.hidden = false; const r = t.getBoundingClientRect(), w = b.offsetWidth, h = b.offsetHeight; b.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px'; b.style.top = (r.top - h - 6 < 8 ? r.bottom + 6 : r.top - h - 6) + 'px'; }
 
 /* ---------- charts ---------- */

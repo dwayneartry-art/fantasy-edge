@@ -38,7 +38,7 @@ The forecasts, optimiser and every screen work with no AI provider at all.
 - `hist.json`: one row per player per match, and past meetings.
 - `past.json`: every earlier Premier League appearance of current players since 2016/17.
 - `live.json`: made on every deploy, never committed. The phone puts it on top of `data.json` if it is newer. A player who becomes less likely to play loses forecast points at once. Gains wait for the next full rebuild.
-- Saved on the device: confirmed squad, last public squad, rival, drafts, preferences, ticked-off steps, locked advice.
+- Saved on the device: confirmed squad, the line-up as it stood at each deadline, last public squad, rivals, watchlist, final scores, drafts, preferences, ticked-off steps, locked advice.
 - `forecasts/gwNN-*.json`: frozen forecast with data time, model version and a checksum.
 
 ### If you add a database

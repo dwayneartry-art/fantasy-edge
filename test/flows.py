@@ -33,6 +33,6 @@ with sync_playwright() as p:
     pg.screenshot(path=O+'coach1.png'); pg.fill('#askq','What is my projection?'); pg.click('.ask .btn'); pg.wait_for_function("!UI.busy&&UI.chat.at(-1).content.startsWith('Projected')",timeout=30000); print('coach',pg.evaluate("UI.chat.at(-1).content"),json.dumps(pg.evaluate("window.__tool"))[:600],'tool errors',pg.evaluate("window.__terr")); pg.screenshot(path=O+'coach2.png')
     # want + rival + review of a past week
     pg.evaluate("S.prefs.want={[FE.D.players.find(p=>p.n==='Thiago').id]:0,[FE.D.players.find(p=>p.n==='João Pedro').id]:1};save();location.hash='planner-transfers'"); pg.wait_for_selector('text=Week by week',timeout=20000); print('WANT:',pg.evaluate("document.querySelector('#plans').innerText.slice(0,260)").replace('\n',' | '))
-    pg.evaluate("S.rival={...structuredClone(S.sq),ids:FA.sample().ids,L:null,name:'Dave'};save();location.hash='rival'"); pg.wait_for_selector('text=Only they own'); pg.screenshot(path=O+'rival2.png')
+    pg.evaluate("S.rivals=[{name:'Dave',ids:FA.sample().ids,L:null}];save();location.hash='rival-0'"); pg.wait_for_selector('text=Only they own'); pg.screenshot(path=O+'rival2.png')
     pg.evaluate("S.log.push({...structuredClone(S.log[0]),gw:18,at:Date.now()-2*864e5});location.hash='record'"); pg.wait_for_selector('text=Your locked advice'); print('REVIEW:',pg.evaluate("[...document.querySelectorAll('.band')].at(-1).innerText").replace('\n',' | ')[:700])
     print('errors',errs[:6]); b.close()
