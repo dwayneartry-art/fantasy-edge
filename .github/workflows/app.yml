@@ -29,12 +29,12 @@ jobs:
         run: echo "full=${{ github.event_name != 'push' && (inputs.full || steps.live.outputs.full == 'true') }}" >> "$GITHUB_OUTPUT"
       - if: steps.go.outputs.full == 'true'
         uses: actions/setup-python@v5
-        with: { python-version: '3.13', cache: pip, cache-dependency-path: requirements.txt }
+        with: { python-version: '3.13', cache: pip, cache-dependency-path: pipeline/requirements.txt }
       # If a download or a test fails, the run stops here and the live app keeps its last good data.
       - if: steps.go.outputs.full == 'true'
         env: { FPL_TEAM_ID: '${{ vars.FPL_TEAM_ID }}' }
         run: |
-          pip install -r requirements.txt
+          pip install -r pipeline/requirements.txt
           [ -n "$FPL_TEAM_ID" ] || export FPL_TEAM_ID="$(cat team-id.txt 2>/dev/null || true)"
           bash pipeline/run.sh
           node pipeline/live.mjs live.json "$LIVE"

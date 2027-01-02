@@ -27,7 +27,9 @@ GitHub Pages serves the app free from a public repository. `.github/workflows/ap
 - **Coach:** typed questions are answered on the phone, free, with no key (`app/ask.js`).
 - **Claude in the Coach (optional):** add a Claude API key at the bottom of the Coach screen for more open answers. It stays on that phone and is sent only to Claude. Set a spending limit in the Claude Console.
 
-`functions/` is only for hosting on Cloudflare Pages instead, where any team ID can be imported live and the key stays on the server.
+`server/index.js` is a small read-only helper on Cloudflare Workers that lets the app read public FPL teams and mini-leagues by ID. Cloudflare publishes it from `wrangler.toml` whenever `main` changes. Keep **Preview builds** off in its settings, because the `live` branch changes every minute on match days.
+
+`functions/` is only for hosting the whole app on Cloudflare Pages instead. Set the output folder to `app` there.
 
 ## Install on iPhone
 
@@ -39,7 +41,7 @@ GitHub Pages serves the app free from a public repository. `.github/workflows/ap
 ## Run it on a computer
 
 ```bash
-pip install -r requirements.txt
+pip install -r pipeline/requirements.txt
 bash pipeline/run.sh        # downloads about 2 GB, takes 1 to 2 minutes
 python3 -m http.server -d app 8000
 npm test                    # acceptance and server tests

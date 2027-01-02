@@ -1,3 +1,8 @@
+# The small server in server/index.js, on Cloudflare's free plan. The app itself is on GitHub Pages.
 name = "fantasy-edge"
-pages_build_output_dir = "app"
+main = "server/index.js"
 compatibility_date = "2026-12-01"
+workers_dev = true
+
+[observability]
+enabled = false
