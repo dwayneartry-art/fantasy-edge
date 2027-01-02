@@ -1,0 +1,8 @@
+{
+  // The server for Fantasy Edge, on Cloudflare's free plan
+  "name": "fantasy-edge-server",
+  "main": "index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "observability": { "enabled": false }
+}

@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "scripts": {
-    "test": "node test/acceptance.js && node test/live.js && node test/ask.js && node test/whatif.js && node test/odds.mjs && node test/server.mjs",
+    "test": "node test/acceptance.js && node test/live.js && node test/ask.js && node test/whatif.js && node test/odds.mjs && node test/server.mjs && node test/helper.mjs",
     "refresh": "bash pipeline/run.sh",
     "dev": "npx wrangler pages dev app"
   }
