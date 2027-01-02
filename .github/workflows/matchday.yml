@@ -1,0 +1,21 @@
+# Live points while matches are on. Starts itself a few times an hour. If nothing kicks off in the next 80 minutes it stops within seconds;
+# otherwise it stays until the last match is over, updating gw.json on the `live` branch about once a minute.
+name: Match day
+on:
+  schedule: [{ cron: '2,17,32,47 * * * *' }]
+  workflow_dispatch: {}
+permissions: { contents: write }
+concurrency: { group: matchday, cancel-in-progress: false }
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: |
+          git config --global user.name "fantasy-edge-bot"; git config --global user.email "bot@users.noreply.github.com"
+          if git fetch -q --depth 1 origin live; then git worktree add -q ../live FETCH_HEAD; cd ../live && git checkout -q --orphan feed && git commit -q -m live
+          else git worktree add -q --detach ../live; cd ../live && git checkout -q --orphan feed && git rm -rfq . && echo "Live points for the app. Written by the Match day job." > README.md && git add README.md && git commit -q -m live; fi
+      - run: node pipeline/matchday.mjs ../live
