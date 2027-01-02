@@ -2,6 +2,9 @@ import sys,json,numpy as np,pandas as pd,time
 from model import *
 import model
 pm,pre=load(); misc=fit_misc(pm); M=matches(pm); pri=priors(pm,pre); off=38+CFG['season_gap']; LAST=int(pm[pm.season=='26'].gw.max())
+# only finished gameweeks count towards the record: a half-played one would be scored on half the players
+try: LAST=min(LAST,max(e['id'] for e in json.load(open(f'{OUT}/current.json'))['events'] if e['finished']))
+except (OSError,ValueError): pass
 if __name__=='__main__':
     print(json.dumps(misc)); print(json.dumps(pri))
     # team model: tune on 2025/26, report on 2026/27
